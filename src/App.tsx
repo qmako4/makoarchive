@@ -2,8 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { CategoryStrip } from './components/CategoryStrip';
 import { Footer } from './components/Footer';
 import { HaulDrawer } from './components/HaulDrawer';
-import { HeroWall } from './components/HeroWall';
-import { Marquee } from './components/Marquee';
+import { HeroSearch } from './components/HeroSearch';
 import { LinkConverterModal } from './components/LinkConverterModal';
 import { Navbar } from './components/Navbar';
 import { ProductDetailView } from './components/ProductDetailView';
@@ -126,10 +125,10 @@ export default function App() {
           )
         ) : (
           <>
-            <HeroWall query={query} onQuery={setQuery} items={ITEMS} onOpen={openItem} />
+            <HeroSearch query={query} onQuery={setQuery} itemCount={ITEMS.length} />
 
             <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-              <div className="pb-12 pt-10">
+              <div className="pb-12 pt-4">
                 <CategoryStrip active={category} onChange={setCategory} />
               </div>
 
@@ -164,20 +163,6 @@ export default function App() {
                   >
                     <ProductGrid items={trending} onOpen={openItem} />
                   </Section>
-                )}
-
-                {!searching && (
-                  <div className="relative left-1/2 w-screen -translate-x-1/2">
-                    <Marquee
-                      items={[
-                        <>QC-<em className="italic">checked</em></>,
-                        <>Batch notes</>,
-                        <>Six <em className="italic">agents</em></>,
-                        <>One-tap links</>,
-                        <>Haul <em className="italic">estimator</em></>,
-                      ]}
-                    />
-                  </div>
                 )}
 
                 <Section
