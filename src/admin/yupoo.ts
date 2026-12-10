@@ -5,7 +5,7 @@
  */
 
 export const CATEGORY_IDS = ['clothing', 'outerwear', 'shoes', 'running', 'bags', 'watches', 'jewelry', 'accessories'] as const;
-export const TIER_IDS = ['BUDGET', 'STANDARD', 'TOP', '1:1'] as const;
+export const TIER_IDS = ['BUDGET', 'STANDARD', 'TOP'] as const;
 export const USD_TO_CNY = 7.2;
 
 export type CategoryIdStr = (typeof CATEGORY_IDS)[number];
