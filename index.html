@@ -13,8 +13,8 @@
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('ma:theme');
-          var dark = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var t = localStorage.getItem('ma:theme-v2');
+          var dark = t === 'dark'; // light by default; dark only when chosen in the menu
           if (dark) document.documentElement.classList.add('dark');
         } catch (e) {}
       })();
