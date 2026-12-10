@@ -385,7 +385,7 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
 
       {draft && (
         <div className="space-y-5">
-          {githubError && <Notice tone="warn">Couldn’t check existing products on GitHub: {githubError}</Notice>}
+          {githubError && session.githubReady && <Notice tone="warn">Couldn’t check existing products on GitHub: {githubError}</Notice>}
           <div>
             <label className={label}>Title</label>
             <input className={input} value={draft.title} onChange={(e) => set('title', e.target.value)} />
