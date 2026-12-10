@@ -50,12 +50,16 @@ Cloudflare Images/R2.
 
 ```bash
 npm run import -- "https://<seller>.x.yupoo.com/albums/<id>"
-# optional: --title "Denim Tears AF1" --tier TOP --category shoes --price 160 --max 20
+# optional: --title "Denim Tears AF1" --tier TOP --category shoes --price 160
+#           --skip 2-8   (leave out photos by number, e.g. the seller's "how to order" picture)
+#           --no-white   (keep the green backgrounds)
 ```
 
 This reads the album title and description, finds the original Weidian / Taobao / 1688 link,
 downloads the photos into `public/products/<slug>/` and adds a **draft** entry at the end of
-`src/data/items.ts`. The first photo is the thumbnail; all photos become QC photos.
+`src/data/items.ts`. The album cover becomes the thumbnail. Each photo is kept as a QC photo, and a copy
+with the green cloth turned white is used for the product gallery (`public/products/<slug>/white/`).
+The white version works best when the product itself isn't green; look over the results.
 Check the title, price, tier and category, and delete any photos you don't want, then run `npm run dev`.
 
 ## 3. Currency & shipping

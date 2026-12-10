@@ -296,6 +296,45 @@ export const ITEMS: Item[] = [
     notes: ['Adjustable strap. Ask the agent to pack it flat with your clothes to avoid crushing.'],
     clicks: 330,
   },
+  // DRAFT imported from Yupoo: https://woodtableguy888.x.yupoo.com/albums/187859761?uid=1&isSubCate=false&referrercate=4632996
+  // Check: title, priceCny, tier, category, subCategory, and delete photos you don't want.
+  {
+    id: 'ma-013',
+    slug: 'denim-tears-x-nike-air-force-1-low-black',
+    title: 'Denim Tears x Nike Air Force 1 Low Black',
+    category: 'shoes',
+    subCategory: 'Sneakers',
+    priceCny: 151, // guessed from the album title, check it
+    weightGrams: 1400,
+    tier: '1:1',
+    images: [
+      '/products/denim-tears-x-nike-air-force-1-low-black/white/01.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/white/09.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/white/10.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/white/11.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/white/12.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/white/13.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/white/14.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/white/15.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/white/16.jpg',
+    ],
+    variants: [{ name: 'Default', image: '/products/denim-tears-x-nike-air-force-1-low-black/white/01.jpg' }],
+    sizes: ['40', '40.5', '41', '42', '42.5', '43', '44', '44.5', '45', '46'],
+    qcImages: [
+      '/products/denim-tears-x-nike-air-force-1-low-black/01.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/09.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/10.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/11.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/12.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/13.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/14.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/15.jpg',
+      '/products/denim-tears-x-nike-air-force-1-low-black/16.jpg',
+    ],
+    sourceUrl: 'https://shop1808531213.v.weidian.com/item.html?itemID=7857952266',
+    notes: ['Size： 40＝Us7 40.5＝Us7.5 41＝Us8 42＝Us8.5 42.5＝Us9 43＝Us9.5 44＝Us10 44.5＝Us10.5 45＝Us11 46＝Us12'],
+    clicks: 0,
+  },
 ];
 
 export const getItemBySlug = (slug: string) => ITEMS.find((i) => i.slug === slug);

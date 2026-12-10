@@ -12,12 +12,15 @@
  *      (price, tier, category, title, which photos to keep).
  *
  * Yupoo blocks photo downloads without a Referer header, so the script sends one.
- * No extra packages needed: Node 18+ only.
+ * Options: --skip 2-8 drops photos by number (e.g. the seller's "how to order" picture or a bonus item).
+ *          --no-white keeps the green backgrounds for the product shots.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+import { whiteBackground } from './white-background.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ITEMS_FILE = path.join(ROOT, 'src/data/items.ts');
@@ -40,6 +43,12 @@ if (!albumUrl && !fromFile) {
   process.exit(1);
 }
 const maxPhotos = Number(flag('max') ?? 30);
+const skip = new Set();
+for (const part of (flag('skip') ?? '').split(',').filter(Boolean)) {
+  const [a, b] = part.split('-').map(Number);
+  for (let k = a; k <= (b || a); k++) skip.add(k);
+}
+const makeWhite = !args.includes('--no-white');
 
 // ---------- helpers ----------
 const decode = (s) =>
@@ -102,9 +111,16 @@ function parseAlbum(html) {
     const id = src.split('/').slice(-2, -1)[0];
     if (seen.has(id)) continue;
     seen.add(id);
-    const big = abs(src).replace(/\/[^/]+$/, '/big.jpg');
-    photos.push({ original: abs(src), big });
+    const dataSrc = pick(tag, /data-src="([^"]+)"/);
+    const ext = (src.match(/\.(jpe?g|png|webp)$/i)?.[1] ?? 'jpg').toLowerCase().replace('jpeg', 'jpg');
+    const big = /\/big\.\w+$/.test(dataSrc) ? abs(dataSrc) : abs(src).replace(/\/[^/]+$/, `/big.${ext === 'jpg' ? 'jpeg' : ext}`);
+    photos.push({ id, original: abs(src), big, ext });
   }
+  // The album cover is the seller's chosen main shot: put it first so it becomes the thumbnail.
+  const coverSrc = pick(html, /showalbumheader__gallerycover[\s\S]*?<img[^>]*?src="([^"]+)"/);
+  const coverId = coverSrc.split('/').slice(-2, -1)[0];
+  const ci = photos.findIndex((p) => p.id === coverId);
+  if (ci > 0) photos.unshift(...photos.splice(ci, 1));
   return { rawTitle, description, descHtml, photos };
 }
 
@@ -200,29 +216,35 @@ if (items.includes(`slug: '${slug}'`)) {
 const outDir = path.join(ROOT, 'public/products', slug);
 await mkdir(outDir, { recursive: true });
 const saved = [];
-for (const [i, p] of album.photos.slice(0, maxPhotos).entries()) {
-  const name = `${String(i + 1).padStart(2, '0')}.jpg`;
+const white = [];
+const wanted = album.photos.slice(0, maxPhotos).map((p, i) => ({ ...p, num: i + 1 })).filter((p) => !skip.has(p.num));
+for (const p of wanted) {
+  const name = `${String(p.num).padStart(2, '0')}.jpg`;
   const file = path.join(outDir, name);
-  if (existsSync(file)) {
-    saved.push(`/products/${slug}/${name}`);
-    continue;
-  }
-  let bytes;
-  for (const url of [p.big, p.original]) {
-    try {
-      bytes = await fetchBytes(url, referer);
-      break;
-    } catch {
-      /* try the next size */
+  if (!existsSync(file)) {
+    let bytes;
+    for (const url of [p.big, p.original]) {
+      try {
+        bytes = await fetchBytes(url, referer);
+        break;
+      } catch {
+        /* try the next size */
+      }
     }
+    if (!bytes) {
+      console.warn(`  ! photo ${p.num} failed to download, skipped`);
+      continue;
+    }
+    // Keep the QC photo as-is, just resized so the site stays fast.
+    await sharp(bytes).rotate().resize(1400, 1400, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toFile(file);
   }
-  if (!bytes) {
-    console.warn(`  ! photo ${i + 1} failed to download, skipped`);
-    continue;
-  }
-  await writeFile(file, bytes);
   saved.push(`/products/${slug}/${name}`);
-  process.stdout.write(`  photo ${i + 1}/${Math.min(album.photos.length, maxPhotos)}\r`);
+  if (makeWhite) {
+    await mkdir(path.join(outDir, 'white'), { recursive: true });
+    const wfile = path.join(outDir, 'white', name);
+    if (existsSync(wfile) || (await whiteBackground(file, wfile).catch(() => false))) white.push(`/products/${slug}/white/${name}`);
+  }
+  process.stdout.write(`  photo ${p.num}/${album.photos.length}\r`);
 }
 console.log('');
 if (!saved.length) {
@@ -233,7 +255,8 @@ if (!saved.length) {
 // Next id.
 const ids = [...items.matchAll(/id: 'ma-(\d+)'/g)].map((m) => Number(m[1]));
 const id = `ma-${String((ids.length ? Math.max(...ids) : 0) + 1).padStart(3, '0')}`;
-const thumb = saved[0] ?? '';
+const gallery = white.length ? white : saved.slice(0, 1);
+const thumb = gallery[0] ?? '';
 
 const notes = [];
 if (album.description) {
@@ -252,7 +275,9 @@ const entry = `  // DRAFT imported from Yupoo: ${albumUrl ?? fromFile}
     priceCny: ${priceCny}, // guessed from the album title, check it
     weightGrams: ${category === 'shoes' ? 1400 : 600},
     tier: ${q(tier)},
-    images: [${q(thumb)}],
+    images: [
+${gallery.map((s) => `      ${q(s)},`).join('\n')}
+    ],
     variants: [{ name: 'Default', image: ${q(thumb)} }],
     sizes: [${(sizes.length ? sizes : category === 'shoes' ? ['40', '41', '42', '43', '44'] : ['One size']).map(q).join(', ')}],
     qcImages: [
@@ -271,5 +296,5 @@ await writeFile(ITEMS_FILE, items.replace(marker, (m) => `\n${entry}${m.slice(1)
 console.log(`Added draft "${title}" (${id})`);
 console.log(`  source link: ${sourceUrl || 'NOT FOUND, add it by hand'}`);
 console.log(`  price guess: ¥${priceCny}   tier: ${tier}   category: ${category}`);
-console.log(`  photos:      ${saved.length} saved in public/products/${slug}/`);
+console.log(`  photos:      ${saved.length} QC photos, ${white.length} white-background shots in public/products/${slug}/`);
 console.log('Now run "npm run dev" and open the site to check it.');
