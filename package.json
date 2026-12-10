@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
-    "import": "node scripts/import-yupoo.mjs"
+    "import": "node scripts/import-yupoo.mjs",
+    "rewhite": "node scripts/rewhite.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

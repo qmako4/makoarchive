@@ -1,0 +1,8 @@
+{
+  "name": "makoarchive-cutout-model",
+  "private": true,
+  "description": "Only used by `npm run import` to cut products out of photos. Installed on first use, kept out of the site build.",
+  "dependencies": {
+    "onnxruntime-node": "^1.31.1"
+  }
+}
