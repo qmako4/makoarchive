@@ -62,27 +62,6 @@ with the green cloth turned white is used for the product gallery (`public/produ
 The white version works best when the product itself isn't green; look over the results.
 Check the title, price, tier and category, and delete any photos you don't want, then run `npm run dev`.
 
-## 2b. Add a product from your phone (/admin)
-
-Open **`https://makoarchive.pages.dev/admin`**, sign in, paste a Yupoo album link and press **Load product**.
-The page reads the album (title, price guess, sizes, Weidian / Taobao link, photos), makes the white-background
-shots on your device, and shows everything as an editable draft. Tap photos to leave them out, ★ to make one the
-cover, then press **Publish**. That saves the photos and the new entry in `src/data/items.ts` to GitHub in one
-commit, and Cloudflare redeploys the site in about 1–2 minutes.
-
-It needs two secrets in **Cloudflare → Workers & Pages → makoarchive → Settings → Variables and Secrets**
-(set as *Secret*, for Production and Preview). They never go in the repo:
-
-| Name             | Value                                                                                  |
-|------------------|----------------------------------------------------------------------------------------|
-| `ADMIN_PASSWORD` | the password for /admin                                                                |
-| `GITHUB_TOKEN`   | a fine-grained GitHub token, only for this repo, with **Contents: Read and write**     |
-
-Optional plain variables: `GITHUB_BRANCH` (default `main`; set another branch to test without touching the live
-site) and `GITHUB_REPO` (default `qmako4/makoarchive`). The code is in `src/admin/` and `functions/api/admin/`.
-For local testing put the same names in a `.dev.vars` file (git-ignored) and run
-`npm run build && npx wrangler pages dev dist`.
-
 ## 3. Currency & shipping
 
 `src/config/currencies.ts` holds the static CNY → GBP/USD/EUR rates (`perCny`) and the shipping estimate model
