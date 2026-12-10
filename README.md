@@ -46,6 +46,18 @@ Edit **`src/data/items.ts`**. Each item has:
 The demo images are Unsplash placeholders. Swap them for your own photos, ideally hosted in `public/` or on
 Cloudflare Images/R2.
 
+## 2a. Import a product from a Yupoo album
+
+```bash
+npm run import -- "https://<seller>.x.yupoo.com/albums/<id>"
+# optional: --title "Denim Tears AF1" --tier TOP --category shoes --price 160 --max 20
+```
+
+This reads the album title and description, finds the original Weidian / Taobao / 1688 link,
+downloads the photos into `public/products/<slug>/` and adds a **draft** entry at the end of
+`src/data/items.ts`. The first photo is the thumbnail; all photos become QC photos.
+Check the title, price, tier and category, and delete any photos you don't want, then run `npm run dev`.
+
 ## 3. Currency & shipping
 
 `src/config/currencies.ts` holds the static CNY → GBP/USD/EUR rates (`perCny`) and the shipping estimate model
