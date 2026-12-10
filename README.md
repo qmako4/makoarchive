@@ -59,7 +59,21 @@ This reads the album title and description, finds the original Weidian / Taobao 
 downloads the photos into `public/products/<slug>/` and adds a **draft** entry at the end of
 `src/data/items.ts`. The album cover becomes the thumbnail. Each photo is kept as a QC photo, and a copy
 with the green cloth turned white is used for the product gallery (`public/products/<slug>/white/`).
-The white version works best when the product itself isn't green; look over the results.
+Close-ups where the product runs off the edge of the photo stay QC photos only, since they look chopped
+off on white; the tool lists them when it finishes.
+
+The cutout uses a small open shape model (IS-Net, the one rembg uses) together with colour cleanup, so
+black shoes, contact shadows and the measuring tape come out right. The first run sets it up by itself:
+it installs its runtime into `scripts/ml/` and downloads the model (about 180 MB) to `~/.cache/makoarchive/`.
+None of that is part of the site build. Without it (offline, say) the tool falls back to colour only.
+It still works best when the product itself isn't green; look over the results.
+
+To redo the white shots of a product that is already in the catalogue:
+
+```bash
+npm run rewhite -- <slug>                  # e.g. npm run rewhite -- dior-b30-sneaker-white
+npm run rewhite -- <slug> --skip 12-14,27  # keep some photos (box, packaging) out of the gallery
+```
 Check the title, price, tier and category, and delete any photos you don't want, then run `npm run dev`.
 
 ## 3. Currency & shipping
