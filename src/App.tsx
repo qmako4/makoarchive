@@ -20,7 +20,7 @@ import type { CategoryId, Item, QualityTier } from './types';
 /** Below this many pieces the home page shows one simple grid instead of three shelves. */
 const SHELF_MIN = 6;
 
-const TIERS: Array<QualityTier | 'ALL'> = ['ALL', 'STANDARD', 'TOP', '1:1', 'BUDGET'];
+const TIERS: Array<QualityTier | 'ALL'> = ['ALL', 'STANDARD', 'TOP', 'BUDGET'];
 
 /** Small deterministic hash so the "Trending" shelf differs per agent. */
 function hash(s: string) {

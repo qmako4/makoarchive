@@ -14,8 +14,10 @@
  * Yupoo blocks photo downloads without a Referer header, so the script sends one.
  * Options: --skip 2-8 drops photos by number (e.g. the seller's "how to order" picture or a bonus item).
  *          --no-white keeps the green backgrounds for the product shots.
+ * Close-ups whose product runs off the edge of the photo are kept as QC photos only, since they
+ * look chopped off on white. To redo the white shots of a product: npm run rewhite -- <slug>
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +30,7 @@ const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const USD_TO_CNY = 7.2;
 const CATEGORIES = ['clothing', 'outerwear', 'shoes', 'running', 'bags', 'watches', 'jewelry', 'accessories'];
-const TIERS = ['BUDGET', 'STANDARD', 'TOP', '1:1'];
+const TIERS = ['BUDGET', 'STANDARD', 'TOP'];
 
 // ---------- args ----------
 const args = process.argv.slice(2);
@@ -162,6 +164,16 @@ function guessPriceCny(raw) {
 function guessSizes(text) {
   const eu = [...text.matchAll(/(\d{2}(?:\.5)?)\s*[=＝]\s*us\s*\d/gi)].map((m) => m[1]);
   if (eu.length) return [...new Set(eu)];
+  // "size：36 37 38 ... 48" or "Size: 40-46"
+  const line = text.split('\n').find((l) => /size|尺码/i.test(l)) ?? '';
+  const range = line.match(/\b(3\d|4\d)\s*[-~–]\s*(3\d|4\d)\b/);
+  if (range) {
+    const out = [];
+    for (let k = Number(range[1]); k <= Number(range[2]); k++) out.push(String(k));
+    return out;
+  }
+  const list = line.match(/\b(?:3\d|4\d)(?:\.5)?\b/g);
+  if (list && list.length >= 3) return [...new Set(list)];
   const letters = text.match(/\b(XS|S|M|L|XL|XXL|2XL|3XL)\b/g);
   return letters ? [...new Set(letters)] : [];
 }
@@ -217,6 +229,7 @@ const outDir = path.join(ROOT, 'public/products', slug);
 await mkdir(outDir, { recursive: true });
 const saved = [];
 const white = [];
+const qcOnly = [];
 const wanted = album.photos.slice(0, maxPhotos).map((p, i) => ({ ...p, num: i + 1 })).filter((p) => !skip.has(p.num));
 for (const p of wanted) {
   const name = `${String(p.num).padStart(2, '0')}.jpg`;
@@ -242,7 +255,12 @@ for (const p of wanted) {
   if (makeWhite) {
     await mkdir(path.join(outDir, 'white'), { recursive: true });
     const wfile = path.join(outDir, 'white', name);
-    if (existsSync(wfile) || (await whiteBackground(file, wfile).catch(() => false))) white.push(`/products/${slug}/white/${name}`);
+    const res = await whiteBackground(file, wfile).catch((err) => ({ ok: false, reason: err.message }));
+    if (res.ok && res.gallery) white.push(`/products/${slug}/white/${name}`);
+    else {
+      qcOnly.push(`${p.num} (${res.reason})`);
+      if (res.ok) await rm(wfile, { force: true });
+    }
   }
   process.stdout.write(`  photo ${p.num}/${album.photos.length}\r`);
 }
@@ -297,4 +315,5 @@ console.log(`Added draft "${title}" (${id})`);
 console.log(`  source link: ${sourceUrl || 'NOT FOUND, add it by hand'}`);
 console.log(`  price guess: ¥${priceCny}   tier: ${tier}   category: ${category}`);
 console.log(`  photos:      ${saved.length} QC photos, ${white.length} white-background shots in public/products/${slug}/`);
+if (qcOnly.length) console.log(`  QC only, not in the gallery: photo ${qcOnly.join(', ')}`);
 console.log('Now run "npm run dev" and open the site to check it.');
