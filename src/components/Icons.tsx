@@ -72,3 +72,27 @@ export const GridIcon = (p: P) => (
 export const ScaleIcon = (p: P) => (
   <svg {...base(p)}><path d="M6 20h12l-2-12H8L6 20Z" /><circle cx="12" cy="5" r="2" /></svg>
 );
+export const HeartIcon = (p: P) => (
+  <svg {...base(p)}><path d="M12 20s-7-4.35-7-10a4 4 0 0 1 7-2.65A4 4 0 0 1 19 10c0 5.65-7 10-7 10Z" /></svg>
+);
+export const UserIcon = (p: P) => (
+  <svg {...base(p)}><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></svg>
+);
+export const MenuIcon = (p: P) => (
+  <svg {...base(p)}><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+);
+export const HomeIcon = (p: P) => (
+  <svg {...base(p)}><path d="M4 10.5 12 4l8 6.5V20h-5v-6h-6v6H4v-9.5Z" /></svg>
+);
+export const ChatIcon = (p: P) => (
+  <svg {...base(p)}><path d="M4 5h16v11H9l-5 4V5Z" /></svg>
+);
+export const TrendIcon = (p: P) => (
+  <svg {...base(p)}><path d="m3 17 6-6 4 4 8-8M15 7h6v6" /></svg>
+);
+export const SparkleIcon = (p: P) => (
+  <svg {...base(p)}><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5M6.3 17.7l2.5-2.5M15.2 8.8l2.5-2.5" /></svg>
+);
+export const ArrowRight = (p: P) => (
+  <svg {...base(p)}><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+);

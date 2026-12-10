@@ -6,7 +6,7 @@ import { CATEGORIES, ITEMS } from '../data/items';
 import { copyText } from '../lib/clipboard';
 import type { CategoryId, Item } from '../types';
 import { QcVerifiedPill, TierBadge } from './Badges';
-import { ArrowLeft, ArrowUpRight, CameraIcon, ChevronDown, PlusIcon, ShareIcon } from './Icons';
+import { ArrowLeft, ArrowUpRight, CameraIcon, ChevronDown, HeartIcon, PlusIcon, ShareIcon } from './Icons';
 import { Lightbox } from './Lightbox';
 import { ProductGrid } from './ProductCard';
 import { SmartImage } from './SmartImage';
@@ -19,7 +19,7 @@ interface Props {
 }
 
 export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
-  const { agent, price, addToHaul, notify } = useApp();
+  const { agent, price, addToHaul, notify, isFavorite, toggleFavorite } = useApp();
   const [variantIdx, setVariantIdx] = useState(0);
   const [main, setMain] = useState<{ src: string; filter?: string }>({
     src: item.variants[0]?.image ?? item.images[0],
@@ -63,7 +63,7 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
       <div className="flex flex-col gap-3 border-b border-line py-4 text-[12.5px] dark:border-line-dark sm:flex-row sm:items-center sm:justify-between">
         <nav aria-label="Breadcrumb" className="flex min-w-0 flex-wrap items-center gap-1.5 text-black/50 dark:text-white/50">
           <button type="button" onClick={onBack} className="hover:text-ink dark:hover:text-paper">
-            Catalog
+            Home
           </button>
           <span>/</span>
           <button type="button" onClick={() => onCategory(item.category)} className="hover:text-ink dark:hover:text-paper">
@@ -126,6 +126,16 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
               <TierBadge tier={item.tier} size="md" />
               {item.qcImages.length > 0 && <QcVerifiedPill />}
             </div>
+            <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => toggleFavorite(item.id)}
+              aria-pressed={isFavorite(item.id)}
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-line transition hover:border-black/30 dark:border-line-dark dark:hover:border-white/30"
+              aria-label={isFavorite(item.id) ? 'Remove from favorites' : 'Save to favorites'}
+            >
+              <HeartIcon width={16} height={16} className={isFavorite(item.id) ? 'fill-[#E11D48] stroke-[#E11D48]' : ''} />
+            </button>
             <button
               type="button"
               onClick={share}
@@ -135,6 +145,7 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
             >
               <ShareIcon width={15} height={15} />
             </button>
+            </div>
           </div>
 
           <h1 className="mt-5 font-serif text-[2.6rem] leading-[1.02] tracking-tight sm:text-[3.3rem]">{item.title}</h1>

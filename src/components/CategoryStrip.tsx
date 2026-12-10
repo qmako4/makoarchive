@@ -18,7 +18,7 @@ export function CategoryStrip({ active, onChange }: Props) {
 
   return (
     <div className="no-scrollbar -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-      <ul className="flex min-w-max justify-start gap-5 py-2 sm:gap-7 lg:justify-center">
+      <ul className="flex min-w-max justify-start gap-4 py-2 sm:gap-7 lg:justify-center">
         <li>
           <button type="button" onClick={() => onChange('all')} className="group flex flex-col items-center" aria-pressed={active === 'all'}>
             <span className={ring(active === 'all')}>
@@ -27,6 +27,7 @@ export function CategoryStrip({ active, onChange }: Props) {
             <span className={label(active === 'all')}>All</span>
           </button>
         </li>
+        <li aria-hidden className="w-px self-stretch bg-line dark:bg-line-dark" />
         {CATEGORIES.map((c) => {
           const on = active === c.id;
           return (

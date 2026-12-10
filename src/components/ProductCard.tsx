@@ -3,18 +3,29 @@ import { useApp } from '../context/AppContext';
 import { itemPath } from '../lib/router';
 import type { Item } from '../types';
 import { QcCornerBadge, TierBadge } from './Badges';
+import { HeartIcon } from './Icons';
 import { SmartImage } from './SmartImage';
 
 const MAX_SWATCHES = 4;
 
 export function ProductCard({ item, onOpen }: { item: Item; onOpen: (item: Item) => void }) {
-  const { price } = useApp();
+  const { price, isFavorite, toggleFavorite } = useApp();
+  const fav = isFavorite(item.id);
   const [hovered, setHovered] = useState<number | null>(null);
   const shown = item.variants[hovered ?? 0] ?? item.variants[0];
   const extra = item.variants.length - MAX_SWATCHES;
 
   return (
-    <article className="group">
+    <article className="group relative">
+      <button
+        type="button"
+        onClick={() => toggleFavorite(item.id)}
+        aria-pressed={fav}
+        aria-label={fav ? `Remove ${item.title} from favorites` : `Save ${item.title} to favorites`}
+        className="absolute left-2.5 top-2.5 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 shadow-sm ring-1 ring-black/[0.04] transition hover:scale-105 dark:bg-ink/80 dark:ring-white/10"
+      >
+        <HeartIcon width={17} height={17} className={fav ? 'fill-[#E11D48] stroke-[#E11D48]' : ''} />
+      </button>
       <a
         href={itemPath(item.slug)}
         onClick={(e) => {
@@ -69,8 +80,8 @@ export function ProductCard({ item, onOpen }: { item: Item; onOpen: (item: Item)
       >
         <h3 className="truncate text-[14px] font-medium leading-snug">{item.title}</h3>
         <p className="mt-0.5 truncate text-[12px] text-black/50 dark:text-white/50">{item.subCategory}</p>
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="text-[14px] font-semibold tabular-nums">{price(item.priceCny)}</span>
+        <p className="mt-2 text-[14px] font-semibold tabular-nums">{price(item.priceCny)}</p>
+        <div className="mt-2">
           <TierBadge tier={item.tier} />
         </div>
       </a>

@@ -34,11 +34,17 @@ interface AppState {
   closeConverter: () => void;
   toast: string | null;
   notify: (msg: string) => void;
+  favorites: string[];
+  isFavorite: (itemId: string) => boolean;
+  toggleFavorite: (itemId: string) => void;
+  menuOpen: boolean;
+  setMenuOpen: (v: boolean) => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
 
 const isCurrency = (v: unknown): v is CurrencyCode => typeof v === 'string' && v in CURRENCIES;
+const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const isHaul = (v: unknown): v is HaulEntry[] =>
   Array.isArray(v) && v.every((e) => e && typeof e === 'object' && 'itemId' in e && 'key' in e);
 
@@ -54,6 +60,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.documentElement.classList.contains('dark') ? 'dark' : 'light',
   );
   const [haulOpen, setHaulOpen] = useState(false);
+  const [favorites, setFavorites] = usePersistentState<string[]>('ma:favorites', [], isStringArray);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [converter, setConverter] = useState({ open: false, initial: '' });
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number>();
@@ -111,8 +119,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       closeConverter: () => setConverter({ open: false, initial: '' }),
       toast,
       notify,
+      favorites,
+      isFavorite: (id) => favorites.includes(id),
+      toggleFavorite: (id) => {
+        const on = favorites.includes(id);
+        setFavorites(on ? favorites.filter((f) => f !== id) : [...favorites, id]);
+        notify(on ? 'Removed from favorites' : 'Saved to favorites');
+      },
+      menuOpen,
+      setMenuOpen,
     };
-  }, [agentId, currencyCode, theme, haul, haulOpen, converter, toast, addToHaul, notify, setAgentId, setCurrencyCode, setHaul]);
+  }, [agentId, currencyCode, theme, haul, haulOpen, converter, toast, addToHaul, notify, setAgentId, setCurrencyCode, setHaul, favorites, setFavorites, menuOpen]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,10 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type Route = { name: 'catalog' } | { name: 'item'; slug: string };
+/** 'catalog' is the home page (kept for compatibility); 'browse' is the full catalogue tab. */
+export type Route =
+  | { name: 'catalog' }
+  | { name: 'browse' }
+  | { name: 'reviews' }
+  | { name: 'favorites' }
+  | { name: 'item'; slug: string };
+
+export type RouteName = Route['name'];
 
 function parse(pathname: string): Route {
   const m = pathname.match(/^\/item\/([^/]+)\/?$/);
   if (m) return { name: 'item', slug: decodeURIComponent(m[1]) };
+  if (/^\/catalog\/?$/.test(pathname)) return { name: 'browse' };
+  if (/^\/reviews\/?$/.test(pathname)) return { name: 'reviews' };
+  if (/^\/favorites\/?$/.test(pathname)) return { name: 'favorites' };
   return { name: 'catalog' };
 }
 
@@ -38,6 +49,7 @@ export function useRouter() {
     } else {
       window.history.pushState({ ma: true }, '', '/');
       setRoute({ name: 'catalog' });
+      window.scrollTo(0, 0);
     }
   }, []);
 
