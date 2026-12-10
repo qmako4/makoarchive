@@ -24,6 +24,12 @@ export function ReviewsView({ onOpen }: { onOpen: (item: Item) => void }) {
         <p className="mx-auto mt-3 max-w-md text-[14.5px] text-black/55 dark:text-white/55">Real photos from real orders, before you spend a thing.</p>
       </div>
 
+      {withQc.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-line px-6 py-16 text-center dark:border-line-dark">
+          <p className="font-serif text-3xl">QC photos are on the way</p>
+          <p className="mt-2 text-[13.5px] text-black/55 dark:text-white/55">Warehouse photos appear here as pieces are added.</p>
+        </div>
+      )}
       <div className="space-y-4">
         {withQc.map((item) => (
           <article key={item.id} className="rounded-2xl border border-line bg-white/70 p-4 dark:border-line-dark dark:bg-white/[0.02] sm:p-5">
