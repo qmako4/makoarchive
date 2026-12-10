@@ -1,0 +1,558 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CATEGORY_IDS, SLUG_RE, TIER_IDS, USD_TO_CNY, slugify, type AlbumDraft, type AlbumPhoto, type PublishItem } from './yupoo';
+import { qcJpeg, whiteJpeg } from './whiten';
+
+type Photo = {
+  key: string;
+  src: AlbumPhoto;
+  status: 'waiting' | 'loading' | 'ready' | 'failed';
+  qc?: Blob;
+  white?: Blob | null;
+  qcUrl?: string;
+  whiteUrl?: string;
+  include: boolean;
+};
+
+type Session = { repo: string; branch: string; githubReady: boolean };
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, { credentials: 'same-origin', ...init });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error((data as { error?: string }).error || `Error ${res.status}`) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+  return data as T;
+}
+
+const input =
+  'w-full rounded-xl border border-line bg-white px-3 py-2.5 text-[15px] outline-none focus:border-ink dark:border-line-dark dark:bg-studio-dark dark:focus:border-paper';
+const label = 'mb-1 block text-[11px] font-semibold uppercase tracking-label text-neutral-500';
+const btn = 'rounded-full px-5 py-3 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-40';
+const primary = `${btn} bg-ink text-paper dark:bg-paper dark:text-ink`;
+const ghost = `${btn} border border-line dark:border-line-dark`;
+
+export default function AdminApp() {
+  const [session, setSession] = useState<Session | null | 'checking'>('checking');
+  const [setupError, setSetupError] = useState('');
+
+  const check = useCallback(async () => {
+    try {
+      setSession(await api<Session>('/api/admin/session'));
+    } catch (e) {
+      const err = e as Error & { status?: number };
+      if (err.status === 503) setSetupError(err.message);
+      else if (err.status !== 401) setSetupError(`The admin server isn't reachable (${err.message}).`);
+      setSession(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    document.title = 'Admin — MakoArchive';
+    const meta = document.createElement('meta');
+    meta.name = 'robots';
+    meta.content = 'noindex';
+    document.head.appendChild(meta);
+    void check();
+  }, [check]);
+
+  return (
+    <div className="mx-auto min-h-screen max-w-2xl px-4 pb-32 pt-6">
+      <header className="mb-6 flex items-center justify-between gap-3">
+        <div>
+          <a href="/" className="font-serif text-2xl">
+            MakoArchive
+          </a>
+          <p className="text-xs text-neutral-500">Add a product from a Yupoo link</p>
+        </div>
+        {session && session !== 'checking' && (
+          <button
+            className="text-xs text-neutral-500 underline"
+            onClick={async () => {
+              await api('/api/admin/logout', { method: 'POST' }).catch(() => {});
+              setSession(null);
+            }}
+          >
+            Sign out
+          </button>
+        )}
+      </header>
+      {session === 'checking' ? (
+        <p className="text-sm text-neutral-500">Loading…</p>
+      ) : session ? (
+        <Creator session={session} onSignedOut={() => setSession(null)} />
+      ) : setupError ? (
+        <Notice tone="bad">
+          <p className="font-semibold">{setupError}</p>
+          <p className="mt-2">
+            In Cloudflare go to Workers &amp; Pages → makoarchive → Settings → Variables and Secrets, pick the right environment
+            ({window.location.hostname === 'makoarchive.pages.dev' ? 'Production' : 'Preview'} for this address), and add the secrets
+            ADMIN_PASSWORD and GITHUB_TOKEN. Cloudflare only uses new secrets after the next deploy, so redeploy (or ask Claude to)
+            after saving.
+          </p>
+        </Notice>
+      ) : (
+        <Login onDone={check} />
+      )}
+    </div>
+  );
+}
+
+function Notice({ tone, children }: { tone: 'bad' | 'warn' | 'good'; children: React.ReactNode }) {
+  const cls = {
+    bad: 'border-red-300 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200',
+    warn: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200',
+    good: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
+  }[tone];
+  return <div className={`rounded-xl border px-4 py-3 text-sm ${cls}`}>{children}</div>;
+}
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError('');
+        try {
+          await api('/api/admin/login', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ password }),
+          });
+          onDone();
+        } catch (err) {
+          setError((err as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <label className={label} htmlFor="pw">
+        Admin password
+      </label>
+      <input id="pw" type="password" autoComplete="current-password" className={input} value={password} onChange={(e) => setPassword(e.target.value)} />
+      {error && <Notice tone="bad">{error}</Notice>}
+      <button className={`${primary} w-full`} disabled={!password || busy}>
+        {busy ? 'Checking…' : 'Sign in'}
+      </button>
+    </form>
+  );
+}
+
+function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () => void }) {
+  const [link, setLink] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [draft, setDraft] = useState<AlbumDraft | null>(null);
+  const [slugs, setSlugs] = useState<string[]>([]);
+  const [githubError, setGithubError] = useState('');
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [useWhite, setUseWhite] = useState(true);
+  const [sizesText, setSizesText] = useState('');
+  const [notesText, setNotesText] = useState('');
+  const [publishing, setPublishing] = useState('');
+  const [done, setDone] = useState<{ itemPath: string; commitUrl: string; title: string; branch: string } | null>(null);
+  const runId = useRef(0);
+
+  const handleAuth = useCallback(
+    (e: unknown) => {
+      if ((e as { status?: number }).status === 401) onSignedOut();
+      return (e as Error).message;
+    },
+    [onSignedOut],
+  );
+
+  const reset = () => {
+    runId.current++;
+    photos.forEach((p) => {
+      if (p.qcUrl) URL.revokeObjectURL(p.qcUrl);
+      if (p.whiteUrl) URL.revokeObjectURL(p.whiteUrl);
+    });
+    setDraft(null);
+    setPhotos([]);
+    setError('');
+    setDone(null);
+  };
+
+  const load = async (url: string) => {
+    reset();
+    if (!url.trim()) return;
+    setLoading(true);
+    const run = runId.current;
+    try {
+      const res = await api<{ draft: AlbumDraft; existingSlugs: string[]; githubError: string }>(
+        `/api/admin/album?url=${encodeURIComponent(url.trim())}`,
+      );
+      if (run !== runId.current) return;
+      setDraft(res.draft);
+      setSlugs(res.existingSlugs);
+      setGithubError(res.githubError);
+      setSizesText(res.draft.sizes.join(', '));
+      setNotesText(res.draft.notes.join('\n'));
+      const list: Photo[] = res.draft.photos.map((p, i) => ({ key: `${i}-${p.id}`, src: p, status: 'waiting', include: true }));
+      setPhotos(list);
+      void processPhotos(list, res.draft.referer, run);
+    } catch (e) {
+      setError(handleAuth(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const processPhotos = async (list: Photo[], referer: string, run: number) => {
+    const update = (key: string, patch: Partial<Photo>) =>
+      run === runId.current && setPhotos((ps) => ps.map((p) => (p.key === key ? { ...p, ...patch } : p)));
+    for (const p of list) {
+      if (run !== runId.current) return;
+      update(p.key, { status: 'loading' });
+      try {
+        const q = new URLSearchParams({ big: p.src.big, original: p.src.original, ref: referer });
+        const res = await fetch(`/api/admin/photo?${q}`, { credentials: 'same-origin' });
+        if (!res.ok) throw new Error(String(res.status));
+        const bmp = await createImageBitmap(await res.blob());
+        const qc = await qcJpeg(bmp);
+        let white: Blob | null = null;
+        try {
+          white = await whiteJpeg(bmp);
+        } catch {
+          white = null;
+        }
+        bmp.close();
+        update(p.key, {
+          status: 'ready',
+          qc,
+          white,
+          qcUrl: URL.createObjectURL(qc),
+          whiteUrl: white ? URL.createObjectURL(white) : undefined,
+        });
+      } catch {
+        update(p.key, { status: 'failed', include: false });
+      }
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  };
+
+  const set = <K extends keyof AlbumDraft>(k: K, v: AlbumDraft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
+
+  const chosen = photos.filter((p) => p.include && p.status === 'ready');
+  const stillWorking = photos.some((p) => p.status === 'waiting' || p.status === 'loading');
+  const slugTaken = !!draft && slugs.includes(draft.slug);
+  const slugBad = !!draft && !SLUG_RE.test(draft.slug);
+  const readyCount = photos.filter((p) => p.status === 'ready').length;
+
+  const blockers = useMemo(() => {
+    const b: string[] = [];
+    if (!draft) return b;
+    if (!session.githubReady) b.push('GITHUB_TOKEN is not set in Cloudflare yet, so Publish can’t save.');
+    if (!draft.title.trim()) b.push('Add a title.');
+    if (slugTaken) b.push('That link name is already used by another product.');
+    if (slugBad) b.push('The link name may only use a-z, 0-9 and dashes.');
+    if (!chosen.length) b.push('Pick at least one photo.');
+    if (stillWorking) b.push('Photos are still being prepared…');
+    return b;
+  }, [draft, session.githubReady, slugTaken, slugBad, chosen.length, stillWorking]);
+
+  const publish = async () => {
+    if (!draft || blockers.length) return;
+    setError('');
+    try {
+      const uploaded: { name: string; qcSha: string; whiteSha?: string }[] = [];
+      const upload = async (blob: Blob) =>
+        (await api<{ sha: string }>('/api/admin/blob', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob })).sha;
+      for (let i = 0; i < chosen.length; i++) {
+        setPublishing(`Uploading photo ${i + 1} of ${chosen.length}…`);
+        const p = chosen[i];
+        const name = `${String(i + 1).padStart(2, '0')}.jpg`;
+        const qcSha = await upload(p.qc!);
+        const whiteSha = useWhite && p.white ? await upload(p.white) : undefined;
+        uploaded.push({ name, qcSha, whiteSha });
+      }
+      setPublishing('Saving the product…');
+      const item: PublishItem = {
+        albumUrl: draft.albumUrl,
+        title: draft.title,
+        slug: draft.slug,
+        category: draft.category,
+        subCategory: draft.subCategory,
+        tier: draft.tier,
+        priceCny: Number(draft.priceCny) || 0,
+        weightGrams: Number(draft.weightGrams) || 0,
+        sizes: sizesText.split(/[,\n]/).map((s) => s.trim()).filter(Boolean),
+        sourceUrl: draft.sourceUrl,
+        notes: notesText.split('\n').map((s) => s.trim()).filter(Boolean),
+      };
+      const out = await api<{ itemPath: string; commitUrl: string; branch: string }>('/api/admin/publish', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ item, photos: uploaded, useWhite }),
+      });
+      setDone({ ...out, title: draft.title });
+      setSlugs((s) => [...s, draft.slug]);
+    } catch (e) {
+      setError(handleAuth(e));
+    } finally {
+      setPublishing('');
+    }
+  };
+
+  const makeCover = (key: string) =>
+    setPhotos((ps) => {
+      const copy = ps.slice();
+      const [p] = copy.splice(
+        copy.findIndex((x) => x.key === key),
+        1,
+      );
+      return [{ ...p, include: true }, ...copy];
+    });
+
+  if (done)
+    return (
+      <div className="space-y-4">
+        <Notice tone="good">
+          <p className="font-semibold">“{done.title}” is saved.</p>
+          <p className="mt-1">
+            {done.branch === 'main'
+              ? 'The site rebuilds itself now. It shows up in about 1–2 minutes.'
+              : `It was saved to the "${done.branch}" branch, not the live site.`}
+          </p>
+        </Notice>
+        <div className="flex flex-wrap gap-2">
+          <a className={primary} href={done.itemPath}>
+            Open product page
+          </a>
+          <a className={ghost} href={done.commitUrl} target="_blank" rel="noreferrer">
+            See the change on GitHub
+          </a>
+          <button
+            className={ghost}
+            onClick={() => {
+              reset();
+              setLink('');
+            }}
+          >
+            Add another
+          </button>
+        </div>
+      </div>
+    );
+
+  return (
+    <div className="space-y-6">
+      {session.branch !== 'main' && <Notice tone="warn">Test mode: Publish saves to the “{session.branch}” branch, not the live site.</Notice>}
+      {!session.githubReady && <Notice tone="warn">GITHUB_TOKEN isn’t set in Cloudflare yet. You can preview products, but Publish won’t work.</Notice>}
+
+      <form
+        className="space-y-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void load(link);
+        }}
+      >
+        <label className={label} htmlFor="link">
+          Yupoo album link
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="link"
+            className={input}
+            inputMode="url"
+            placeholder="https://seller.x.yupoo.com/albums/…"
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+          />
+          {navigator.clipboard?.readText && (
+            <button
+              type="button"
+              className={ghost}
+              onClick={async () => {
+                try {
+                  const t = (await navigator.clipboard.readText()).trim();
+                  setLink(t);
+                  if (t) void load(t);
+                } catch {
+                  /* permission refused: they can paste by hand */
+                }
+              }}
+            >
+              Paste
+            </button>
+          )}
+        </div>
+        <button className={`${primary} w-full`} disabled={!link.trim() || loading}>
+          {loading ? 'Reading the album…' : 'Load product'}
+        </button>
+      </form>
+
+      {error && <Notice tone="bad">{error}</Notice>}
+
+      {draft && (
+        <div className="space-y-5">
+          {githubError && session.githubReady && <Notice tone="warn">Couldn’t check existing products on GitHub: {githubError}</Notice>}
+          <div>
+            <label className={label}>Title</label>
+            <input className={input} value={draft.title} onChange={(e) => set('title', e.target.value)} />
+            {draft.rawTitle && draft.rawTitle !== draft.title && <p className="mt-1 text-xs text-neutral-500">Album title: {draft.rawTitle}</p>}
+          </div>
+          <div>
+            <label className={label}>Link name</label>
+            <div className="flex gap-2">
+              <input className={input} value={draft.slug} onChange={(e) => set('slug', e.target.value.toLowerCase())} />
+              <button type="button" className={ghost} onClick={() => set('slug', slugify(draft.title))}>
+                From title
+              </button>
+            </div>
+            <p className={`mt-1 text-xs ${slugTaken || slugBad ? 'text-red-600' : 'text-neutral-500'}`}>
+              {slugTaken ? 'Already used by another product: change it (e.g. add -v2).' : `makoarchive.pages.dev/item/${draft.slug}`}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={label}>Price (¥ CNY)</label>
+              <input
+                className={input}
+                inputMode="decimal"
+                value={String(draft.priceCny)}
+                onChange={(e) => set('priceCny', e.target.value.replace(/[^\d.]/g, '') as unknown as number)}
+              />
+              <p className="mt-1 text-xs text-neutral-500">
+                ≈ ${(Number(draft.priceCny) / USD_TO_CNY || 0).toFixed(0)} · guessed from the album title
+              </p>
+            </div>
+            <div>
+              <label className={label}>Weight (g)</label>
+              <input
+                className={input}
+                inputMode="numeric"
+                value={String(draft.weightGrams)}
+                onChange={(e) => set('weightGrams', e.target.value.replace(/\D/g, '') as unknown as number)}
+              />
+            </div>
+          </div>
+          <div>
+            <label className={label}>Tier</label>
+            <div className="flex flex-wrap gap-2">
+              {TIER_IDS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => set('tier', t)}
+                  className={`rounded-full border px-4 py-2 text-sm font-semibold ${
+                    draft.tier === t ? 'border-ink bg-ink text-paper dark:border-paper dark:bg-paper dark:text-ink' : 'border-line dark:border-line-dark'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={label}>Category</label>
+              <select className={input} value={draft.category} onChange={(e) => set('category', e.target.value as AlbumDraft['category'])}>
+                {CATEGORY_IDS.map((c) => (
+                  <option key={c} value={c}>
+                    {c[0].toUpperCase() + c.slice(1)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={label}>Sub-category</label>
+              <input className={input} value={draft.subCategory} onChange={(e) => set('subCategory', e.target.value)} />
+            </div>
+          </div>
+          <div>
+            <label className={label}>Sizes (comma separated)</label>
+            <input className={input} value={sizesText} onChange={(e) => setSizesText(e.target.value)} />
+          </div>
+          <div>
+            <label className={label}>Source link (Weidian / Taobao / 1688)</label>
+            <input className={input} inputMode="url" value={draft.sourceUrl} onChange={(e) => set('sourceUrl', e.target.value)} />
+            <p className={`mt-1 text-xs ${draft.sourceUrl ? 'text-neutral-500' : 'text-red-600'}`}>
+              {draft.sourceUrl ? (
+                <a href={draft.sourceUrl} target="_blank" rel="noreferrer" className="underline">
+                  Open it to check
+                </a>
+              ) : (
+                'Not found in the album. Paste it here, or the Buy buttons won’t work.'
+              )}
+            </p>
+          </div>
+          <div>
+            <label className={label}>Notes (one per line)</label>
+            <textarea className={`${input} min-h-[80px]`} value={notesText} onChange={(e) => setNotesText(e.target.value)} />
+          </div>
+
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className={label}>
+                Photos · {chosen.length} picked{stillWorking ? ` · preparing ${readyCount + 1} of ${photos.length}…` : ''}
+              </span>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={useWhite} onChange={(e) => setUseWhite(e.target.checked)} />
+                White backgrounds
+              </label>
+            </div>
+            <p className="mb-3 text-xs text-neutral-500">Tap a photo to leave it out. The first photo is the thumbnail. The originals are kept as QC photos.</p>
+            <div className="grid grid-cols-3 gap-2">
+              {photos.map((p, i) => {
+                const url = useWhite && p.whiteUrl ? p.whiteUrl : p.qcUrl;
+                return (
+                  <div key={p.key} className="relative">
+                    <button
+                      type="button"
+                      disabled={p.status !== 'ready'}
+                      onClick={() => setPhotos((ps) => ps.map((x) => (x.key === p.key ? { ...x, include: !x.include } : x)))}
+                      className={`block aspect-square w-full overflow-hidden rounded-xl border bg-studio dark:bg-studio-dark ${
+                        p.include && p.status === 'ready' ? 'border-ink dark:border-paper' : 'border-line opacity-35 dark:border-line-dark'
+                      }`}
+                    >
+                      {url ? (
+                        <img src={url} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <span className="flex h-full items-center justify-center text-xs text-neutral-500">
+                          {p.status === 'failed' ? 'Failed' : '…'}
+                        </span>
+                      )}
+                    </button>
+                    <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-full bg-black/70 px-1.5 text-[11px] font-semibold text-white">
+                      {i === 0 ? 'Cover' : i + 1}
+                    </span>
+                    {useWhite && p.status === 'ready' && !p.white && (
+                      <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1 text-[10px] text-white">QC only</span>
+                    )}
+                    {i > 0 && p.status === 'ready' && (
+                      <button
+                        type="button"
+                        onClick={() => makeCover(p.key)}
+                        title="Make this the cover"
+                        className="absolute right-1.5 top-1.5 rounded-full bg-white/90 px-2 text-[11px] font-semibold text-ink shadow"
+                      >
+                        ★
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="fixed inset-x-0 bottom-0 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur dark:border-line-dark dark:bg-ink/95">
+            <div className="mx-auto max-w-2xl">
+              {blockers.length > 0 && !publishing && <p className="mb-2 text-xs text-neutral-500">{blockers[0]}</p>}
+              <button className={`${primary} w-full`} disabled={!!publishing || blockers.length > 0} onClick={publish}>
+                {publishing || `Publish ${chosen.length} photo${chosen.length === 1 ? '' : 's'} to the site`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
