@@ -86,12 +86,12 @@ export function HeroWall({ query, onQuery, items, onOpen }: Props) {
         }}
       />
 
-      <div className="relative mx-auto grid max-w-[1320px] items-center gap-10 px-4 sm:px-6 lg:h-[calc(100vh-60px)] lg:max-h-[820px] lg:min-h-[640px] lg:grid-cols-[1.05fr_1fr] lg:grid-rows-[100%] lg:px-8">
+      <div className="relative mx-auto grid max-w-[1320px] items-center gap-10 px-4 sm:px-6 lg:h-[calc(100vh-60px)] lg:max-h-[820px] lg:min-h-[640px] lg:grid-cols-[1.05fr_1fr] lg:px-8">
         <div className="pb-6 pt-14 lg:py-0">
           <p className="mb-6 text-[11px] font-semibold uppercase tracking-label text-black/45 dark:text-white/45">
             The archive · {items.length} curated pieces · QC-checked
           </p>
-          <h1 className="font-serif text-[3.3rem] leading-[0.95] tracking-tight sm:text-[4.8rem] xl:text-[5.4rem]">
+          <h1 className="font-serif text-[3.3rem] leading-[0.95] tracking-tight sm:text-[5.2rem] xl:text-[6rem]">
             The best version,{' '}
             <span className="relative inline-block -rotate-1 rounded-md bg-ink px-3 pb-1 text-paper dark:bg-paper dark:text-ink">
               <em className="italic">checked</em>
