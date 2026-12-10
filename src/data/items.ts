@@ -119,6 +119,42 @@ export const ITEMS: Item[] = [
     ],
     sourceUrl: 'https://weidian.com/item.html?itemID=7813212965',
     notes: ['size：36 37 38 39 40 41 42 43 44 45 46 47 48'],
+  // DRAFT imported from Yupoo: https://woodtableguy888.x.yupoo.com/albums/259655681?uid=1&isSubCate=false&referrercate=4919026
+  // Check: title, priceCny, tier, category, subCategory, and delete photos you don't want.
+  {
+    id: 'ma-015',
+    slug: 'go-batch-prada-america-s-cup-zl-1-2',
+    title: 'GO Batch PRADA America\'s Cup ZL#1.2',
+    category: 'shoes',
+    subCategory: 'Sneakers',
+    priceCny: 151, // guessed from the album title, check it
+    weightGrams: 1400,
+    tier: 'STANDARD',
+    images: [
+      '/products/go-batch-prada-america-s-cup-zl-1-2/white/01.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/white/05.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/white/06.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/white/07.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/white/08.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/white/09.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/white/10.jpg',
+    ],
+    variants: [{ name: 'Default', image: '/products/go-batch-prada-america-s-cup-zl-1-2/white/01.jpg' }],
+    sizes: ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'],
+    qcImages: [
+      '/products/go-batch-prada-america-s-cup-zl-1-2/01.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/02.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/03.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/04.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/05.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/06.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/07.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/08.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/09.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/10.jpg',
+    ],
+    sourceUrl: 'https://shop1808531213.v.weidian.com/item.html?itemID=7869682103',
+    notes: ['Size: 36 37 38 39 40 41 42 43 44 45 46 47'],
     clicks: 0,
   },
 ];
