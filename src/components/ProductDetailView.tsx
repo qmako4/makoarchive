@@ -87,7 +87,7 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
       <div className="grid gap-10 py-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16 lg:py-12">
         {/* Left: gallery */}
         <div className="lg:sticky lg:top-24 lg:self-start">
-          <div className="relative aspect-square overflow-hidden rounded-2xl bg-studio dark:bg-studio-dark">
+          <div className="relative aspect-square overflow-hidden rounded-2xl bg-white ring-1 ring-black/[0.04] dark:bg-studio-dark dark:ring-0">
             <SmartImage
               key={main.src + (main.filter ?? '')}
               src={main.src}

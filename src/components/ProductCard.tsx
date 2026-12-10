@@ -36,7 +36,7 @@ export function ProductCard({ item, onOpen }: { item: Item; onOpen: (item: Item)
         className="block"
         aria-label={`${item.title}, ${price(item.priceCny)}`}
       >
-        <div className="relative aspect-square overflow-hidden rounded-2xl bg-studio dark:bg-studio-dark">
+        <div className="relative aspect-square overflow-hidden rounded-2xl bg-white ring-1 ring-black/[0.04] dark:bg-studio-dark dark:ring-0">
           <SmartImage
             src={shown?.image ?? item.images[0]}
             filter={shown?.filter}

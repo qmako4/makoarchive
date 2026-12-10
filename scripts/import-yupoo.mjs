@@ -1,0 +1,300 @@
+#!/usr/bin/env node
+/**
+ * Import a product from a Yupoo album.
+ *
+ *   npm run import -- "<yupoo album url>"
+ *   npm run import -- "<yupoo album url>" --title "Denim Tears AF1" --tier TOP --category shoes
+ *
+ * What it does:
+ *   1. Reads the album page: title, description, Weidian / Taobao / 1688 link, size chart, photos.
+ *   2. Downloads the photos into public/products/<slug>/ (01.jpg, 02.jpg, ...).
+ *   3. Adds a DRAFT entry at the end of src/data/items.ts for you to check
+ *      (price, tier, category, title, which photos to keep).
+ *
+ * Yupoo blocks photo downloads without a Referer header, so the script sends one.
+ * Options: --skip 2-8 drops photos by number (e.g. the seller's "how to order" picture or a bonus item).
+ *          --no-white keeps the green backgrounds for the product shots.
+ */
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+import { whiteBackground } from './white-background.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ITEMS_FILE = path.join(ROOT, 'src/data/items.ts');
+const UA =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+const USD_TO_CNY = 7.2;
+const CATEGORIES = ['clothing', 'outerwear', 'shoes', 'running', 'bags', 'watches', 'jewelry', 'accessories'];
+const TIERS = ['BUDGET', 'STANDARD', 'TOP', '1:1'];
+
+// ---------- args ----------
+const args = process.argv.slice(2);
+const flag = (name) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const albumUrl = args.find((a) => /^https?:\/\//.test(a));
+const fromFile = flag('html'); // for testing: read a saved album page instead of fetching
+if (!albumUrl && !fromFile) {
+  console.error('Usage: npm run import -- "<yupoo album url>" [--title "..."] [--tier TOP] [--category shoes] [--max 20]');
+  process.exit(1);
+}
+const maxPhotos = Number(flag('max') ?? 30);
+const skip = new Set();
+for (const part of (flag('skip') ?? '').split(',').filter(Boolean)) {
+  const [a, b] = part.split('-').map(Number);
+  for (let k = a; k <= (b || a); k++) skip.add(k);
+}
+const makeWhite = !args.includes('--no-white');
+
+// ---------- helpers ----------
+const decode = (s) =>
+  s
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n+/g, '\n')
+    .trim();
+
+const pick = (html, re) => {
+  const m = html.match(re);
+  return m ? m[1] : '';
+};
+
+async function fetchText(url, referer) {
+  const res = await fetch(url, { headers: { 'User-Agent': UA, ...(referer ? { Referer: referer } : {}) } });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
+  return res.text();
+}
+
+async function fetchBytes(url, referer) {
+  const res = await fetch(url, { headers: { 'User-Agent': UA, Referer: referer } });
+  if (!res.ok) throw new Error(`${res.status}`);
+  const type = res.headers.get('content-type') ?? '';
+  if (!type.startsWith('image/')) throw new Error(`not an image (${type})`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
+const abs = (u) => (u.startsWith('//') ? `https:${u}` : u);
+
+// ---------- parse ----------
+function parseAlbum(html) {
+  const rawTitle = decode(
+    pick(html, /class="[^"]*showalbumheader__gallerytitle[^"]*"[^>]*>([\s\S]*?)<\/span>/) ||
+      pick(html, /<meta[^>]+property="og:title"[^>]+content="([^"]*)"/) ||
+      pick(html, /<title>([\s\S]*?)<\/title>/),
+  );
+  const descHtml = pick(html, /class="[^"]*showalbumheader__gallerysubtitle[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+  const description = decode(descHtml);
+
+  // Photos: Yupoo puts the full-size path on each <img> in data-origin-src / data-path.
+  const photos = [];
+  const seen = new Set();
+  const imgRe = /<img\b[^>]*>/g;
+  for (const tag of html.match(imgRe) ?? []) {
+    const origin = pick(tag, /data-origin-src="([^"]+)"/);
+    const dataPath = pick(tag, /data-path="([^"]+)"/);
+    const src = origin || (dataPath ? `//photo.yupoo.com${dataPath}` : '');
+    if (!src || !/photo\.yupoo\.com/.test(src)) continue;
+    // Folder (photo id) identifies a photo; skip duplicates like the album cover.
+    const id = src.split('/').slice(-2, -1)[0];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const dataSrc = pick(tag, /data-src="([^"]+)"/);
+    const ext = (src.match(/\.(jpe?g|png|webp)$/i)?.[1] ?? 'jpg').toLowerCase().replace('jpeg', 'jpg');
+    const big = /\/big\.\w+$/.test(dataSrc) ? abs(dataSrc) : abs(src).replace(/\/[^/]+$/, `/big.${ext === 'jpg' ? 'jpeg' : ext}`);
+    photos.push({ id, original: abs(src), big, ext });
+  }
+  // The album cover is the seller's chosen main shot: put it first so it becomes the thumbnail.
+  const coverSrc = pick(html, /showalbumheader__gallerycover[\s\S]*?<img[^>]*?src="([^"]+)"/);
+  const coverId = coverSrc.split('/').slice(-2, -1)[0];
+  const ci = photos.findIndex((p) => p.id === coverId);
+  if (ci > 0) photos.unshift(...photos.splice(ci, 1));
+  return { rawTitle, description, descHtml, photos };
+}
+
+function findSourceUrl(text) {
+  const urls = (text.match(/https?:\/\/[^\s"'<>]+/g) ?? []).map((u) => u.replace(/[),.，。]+$/, ''));
+  const isMarket = (u) => /(weidian\.com|taobao\.com|tmall\.com|1688\.com)/.test(u) && !/(kakobuy|sugargoo|hipobuy|oopbuy|cnfans|superbuy|allchinabuy|cssbuy|mulebuy|acbuy)/.test(u);
+  // Prefer the line that says "Original link".
+  const originalLine = text.split('\n').find((l) => /original\s*link|原链接|原始链接/i.test(l));
+  const fromOriginal = originalLine?.match(/https?:\/\/[^\s"'<>]+/)?.[0];
+  if (fromOriginal && isMarket(fromOriginal)) return fromOriginal;
+  const direct = urls.find(isMarket);
+  if (direct) return direct;
+  // Fall back to a marketplace link wrapped inside an agent link.
+  for (const u of urls) {
+    const inner = decodeURIComponent(u).match(/https?:\/\/[^\s&"']*(weidian\.com|taobao\.com|1688\.com)[^\s&"']*(?:[?&]itemI[Dd]=\d+|[?&]id=\d+)?/);
+    if (inner) return inner[0];
+  }
+  const wid = urls.map((u) => u.match(/weidian\/(\d{6,})/)).find(Boolean);
+  if (wid) return `https://weidian.com/item.html?itemID=${wid[1]}`;
+  return '';
+}
+
+function cleanTitle(raw) {
+  return raw
+    .replace(/[　-〿㐀-鿿＀-￯]+/g, ' ') // drop Chinese text & full-width punctuation
+    .replace(/^\s*\d+\s*[~\-–]\s*\d+\s*\$|^\s*\d+\s*\$/, '') // drop "21~25$" price prefix
+    .replace(/\|\s*\d+\s*$/, '') // drop "| 16" photo count
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function guessPriceCny(raw) {
+  const m = raw.match(/(\d+(?:\.\d+)?)\s*(?:[~\-–]\s*\d+(?:\.\d+)?)?\s*\$/) || raw.match(/\$\s*(\d+(?:\.\d+)?)/);
+  if (m) return Math.round(Number(m[1]) * USD_TO_CNY);
+  const y = raw.match(/[¥￥]\s*(\d+)/) || raw.match(/(\d+)\s*(?:元|rmb|cny)/i);
+  return y ? Number(y[1]) : 0;
+}
+
+function guessSizes(text) {
+  const eu = [...text.matchAll(/(\d{2}(?:\.5)?)\s*[=＝]\s*us\s*\d/gi)].map((m) => m[1]);
+  if (eu.length) return [...new Set(eu)];
+  const letters = text.match(/\b(XS|S|M|L|XL|XXL|2XL|3XL)\b/g);
+  return letters ? [...new Set(letters)] : [];
+}
+
+function guessCategory(text) {
+  const t = text.toLowerCase();
+  if (/(af1|air force|jordan|dunk|sneaker|shoe|yeezy|trainer|鞋)/.test(t)) return 'shoes';
+  if (/(bag|backpack|tote|包)/.test(t)) return 'bags';
+  if (/(watch|表)/.test(t)) return 'watches';
+  if (/(jacket|coat|puffer|parka|外套)/.test(t)) return 'outerwear';
+  if (/(necklace|ring|bracelet|earring)/.test(t)) return 'jewelry';
+  return 'clothing';
+}
+
+const slugify = (s) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60) || `product-${Date.now()}`;
+
+const q = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+
+// ---------- main ----------
+const html = fromFile ? await readFile(fromFile, 'utf8') : await fetchText(albumUrl);
+const referer = albumUrl ? new URL(albumUrl).origin + '/' : 'https://x.yupoo.com/';
+const album = parseAlbum(html);
+if (!album.rawTitle && !album.photos.length) {
+  console.error('Could not read this album. Is the link a Yupoo album page (…x.yupoo.com/albums/123…)?');
+  process.exit(1);
+}
+
+const title = flag('title') ?? (cleanTitle(album.rawTitle) || 'New product');
+const slug = flag('slug') ?? slugify(title);
+const descText = `${album.description}\n${album.descHtml.match(/href="([^"]+)"/g)?.map((h) => h.slice(6, -1)).join('\n') ?? ''}`;
+const sourceUrl = findSourceUrl(descText);
+const category = flag('category') ?? guessCategory(`${album.rawTitle} ${album.description}`);
+const tier = flag('tier') ?? 'STANDARD';
+const priceCny = Number(flag('price') ?? guessPriceCny(album.rawTitle));
+const sizes = guessSizes(album.description);
+
+if (!CATEGORIES.includes(category)) throw new Error(`--category must be one of ${CATEGORIES.join(', ')}`);
+if (!TIERS.includes(tier)) throw new Error(`--tier must be one of ${TIERS.join(', ')}`);
+
+const items = await readFile(ITEMS_FILE, 'utf8');
+if (items.includes(`slug: '${slug}'`)) {
+  console.error(`A product with slug "${slug}" already exists. Pass --slug something-else.`);
+  process.exit(1);
+}
+
+// Download photos.
+const outDir = path.join(ROOT, 'public/products', slug);
+await mkdir(outDir, { recursive: true });
+const saved = [];
+const white = [];
+const wanted = album.photos.slice(0, maxPhotos).map((p, i) => ({ ...p, num: i + 1 })).filter((p) => !skip.has(p.num));
+for (const p of wanted) {
+  const name = `${String(p.num).padStart(2, '0')}.jpg`;
+  const file = path.join(outDir, name);
+  if (!existsSync(file)) {
+    let bytes;
+    for (const url of [p.big, p.original]) {
+      try {
+        bytes = await fetchBytes(url, referer);
+        break;
+      } catch {
+        /* try the next size */
+      }
+    }
+    if (!bytes) {
+      console.warn(`  ! photo ${p.num} failed to download, skipped`);
+      continue;
+    }
+    // Keep the QC photo as-is, just resized so the site stays fast.
+    await sharp(bytes).rotate().resize(1400, 1400, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toFile(file);
+  }
+  saved.push(`/products/${slug}/${name}`);
+  if (makeWhite) {
+    await mkdir(path.join(outDir, 'white'), { recursive: true });
+    const wfile = path.join(outDir, 'white', name);
+    if (existsSync(wfile) || (await whiteBackground(file, wfile).catch(() => false))) white.push(`/products/${slug}/white/${name}`);
+  }
+  process.stdout.write(`  photo ${p.num}/${album.photos.length}\r`);
+}
+console.log('');
+if (!saved.length) {
+  console.error('No photos could be downloaded, so nothing was added. Check the link or your internet connection.');
+  process.exit(1);
+}
+
+// Next id.
+const ids = [...items.matchAll(/id: 'ma-(\d+)'/g)].map((m) => Number(m[1]));
+const id = `ma-${String((ids.length ? Math.max(...ids) : 0) + 1).padStart(3, '0')}`;
+const gallery = white.length ? white : saved.slice(0, 1);
+const thumb = gallery[0] ?? '';
+
+const notes = [];
+if (album.description) {
+  const sizeLine = album.description.split('\n').find((l) => /size|尺码/i.test(l));
+  if (sizeLine) notes.push(sizeLine.trim());
+}
+
+const entry = `  // DRAFT imported from Yupoo: ${albumUrl ?? fromFile}
+  // Check: title, priceCny, tier, category, subCategory, and delete photos you don't want.
+  {
+    id: ${q(id)},
+    slug: ${q(slug)},
+    title: ${q(title)},
+    category: ${q(category)},
+    subCategory: ${q(category === 'shoes' ? 'Sneakers' : 'New in')},
+    priceCny: ${priceCny}, // guessed from the album title, check it
+    weightGrams: ${category === 'shoes' ? 1400 : 600},
+    tier: ${q(tier)},
+    images: [
+${gallery.map((s) => `      ${q(s)},`).join('\n')}
+    ],
+    variants: [{ name: 'Default', image: ${q(thumb)} }],
+    sizes: [${(sizes.length ? sizes : category === 'shoes' ? ['40', '41', '42', '43', '44'] : ['One size']).map(q).join(', ')}],
+    qcImages: [
+${saved.map((s) => `      ${q(s)},`).join('\n')}
+    ],
+    sourceUrl: ${q(sourceUrl)},
+    notes: [${notes.map(q).join(', ')}],
+    clicks: 0,
+  },
+`;
+
+const marker = /\n\];\s*\n\s*export const getItemBySlug/;
+if (!marker.test(items)) throw new Error('Could not find the end of the ITEMS list in src/data/items.ts');
+await writeFile(ITEMS_FILE, items.replace(marker, (m) => `\n${entry}${m.slice(1)}`));
+
+console.log(`Added draft "${title}" (${id})`);
+console.log(`  source link: ${sourceUrl || 'NOT FOUND, add it by hand'}`);
+console.log(`  price guess: ¥${priceCny}   tier: ${tier}   category: ${category}`);
+console.log(`  photos:      ${saved.length} QC photos, ${white.length} white-background shots in public/products/${slug}/`);
+console.log('Now run "npm run dev" and open the site to check it.');
