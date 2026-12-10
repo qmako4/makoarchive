@@ -119,6 +119,8 @@ export const ITEMS: Item[] = [
     ],
     sourceUrl: 'https://weidian.com/item.html?itemID=7813212965',
     notes: ['size：36 37 38 39 40 41 42 43 44 45 46 47 48'],
+    clicks: 0,
+  },
   // DRAFT imported from Yupoo: https://woodtableguy888.x.yupoo.com/albums/259655681?uid=1&isSubCate=false&referrercate=4919026
   // Check: title, priceCny, tier, category, subCategory, and delete photos you don't want.
   {
@@ -132,6 +134,7 @@ export const ITEMS: Item[] = [
     tier: 'STANDARD',
     images: [
       '/products/go-batch-prada-america-s-cup-zl-1-2/white/01.jpg',
+      '/products/go-batch-prada-america-s-cup-zl-1-2/white/03.jpg',
       '/products/go-batch-prada-america-s-cup-zl-1-2/white/05.jpg',
       '/products/go-batch-prada-america-s-cup-zl-1-2/white/06.jpg',
       '/products/go-batch-prada-america-s-cup-zl-1-2/white/07.jpg',
