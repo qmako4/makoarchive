@@ -10,6 +10,7 @@
   body {
     @apply bg-paper font-sans text-ink dark:bg-ink dark:text-paper;
     font-feature-settings: 'ss01', 'cv11';
+    overflow-x: clip;
   }
   ::selection {
     @apply bg-ink text-paper dark:bg-paper dark:text-ink;

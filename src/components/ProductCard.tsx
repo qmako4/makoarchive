@@ -1,14 +1,16 @@
 import { useState } from 'react';
+import { buildAgentUrl } from '../config/agents';
 import { useApp } from '../context/AppContext';
 import { itemPath } from '../lib/router';
 import type { Item } from '../types';
 import { QcCornerBadge, TierBadge } from './Badges';
+import { ArrowUpRight, CameraIcon } from './Icons';
 import { SmartImage } from './SmartImage';
 
 const MAX_SWATCHES = 4;
 
 export function ProductCard({ item, onOpen }: { item: Item; onOpen: (item: Item) => void }) {
-  const { price } = useApp();
+  const { price, agent } = useApp();
   const [hovered, setHovered] = useState<number | null>(null);
   const shown = item.variants[hovered ?? 0] ?? item.variants[0];
   const extra = item.variants.length - MAX_SWATCHES;
@@ -33,6 +35,11 @@ export function ProductCard({ item, onOpen }: { item: Item; onOpen: (item: Item)
             className="h-full w-full object-cover mix-blend-multiply transition-transform duration-500 group-hover:scale-[1.035] dark:mix-blend-normal"
           />
           {item.qcImages.length > 0 && <QcCornerBadge count={item.qcImages.length} />}
+          {item.bestSeller && (
+            <span className="absolute left-2.5 top-2.5 rounded-full bg-paper/90 px-2 py-1 text-[9.5px] font-semibold uppercase tracking-label text-ink backdrop-blur dark:bg-ink/80 dark:text-paper">
+              Best seller
+            </span>
+          )}
         </div>
       </a>
 
@@ -74,6 +81,32 @@ export function ProductCard({ item, onOpen }: { item: Item; onOpen: (item: Item)
           <TierBadge tier={item.tier} />
         </div>
       </a>
+
+      {/* Hybrid: buy straight from the grid, finds-style, with QC one tap away */}
+      <div className="mt-3 flex gap-1.5">
+        <a
+          href={buildAgentUrl(item.sourceUrl, agent.id)}
+          target="_blank"
+          rel="noopener noreferrer sponsored"
+          className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-3 text-[12px] font-semibold text-white transition hover:brightness-110"
+          style={{ backgroundColor: agent.color }}
+        >
+          <span className="truncate">Buy on {agent.name}</span>
+          <ArrowUpRight width={13} height={13} className="shrink-0" />
+        </a>
+        <button
+          type="button"
+          onClick={() => {
+            onOpen(item);
+            window.setTimeout(() => document.getElementById('qc-pictures')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+          }}
+          disabled={item.qcImages.length === 0}
+          title={item.qcImages.length ? `${item.qcImages.length} QC photos` : 'No QC photos yet'}
+          className="flex h-9 shrink-0 items-center gap-1 rounded-full border border-line px-3 text-[12px] font-semibold transition hover:border-ink disabled:opacity-35 disabled:hover:border-line dark:border-line-dark dark:hover:border-paper"
+        >
+          <CameraIcon width={13} height={13} /> QC
+        </button>
+      </div>
     </article>
   );
 }

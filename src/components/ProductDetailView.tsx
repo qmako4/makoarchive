@@ -8,6 +8,7 @@ import type { CategoryId, Item } from '../types';
 import { QcVerifiedPill, TierBadge } from './Badges';
 import { ArrowLeft, ArrowUpRight, CameraIcon, ChevronDown, PlusIcon, ShareIcon } from './Icons';
 import { Lightbox } from './Lightbox';
+import { Marquee } from './Marquee';
 import { ProductGrid } from './ProductCard';
 import { SmartImage } from './SmartImage';
 
@@ -147,6 +148,26 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
             </span>
           </div>
 
+          {/* Hybrid: QC proof up front, next to the price */}
+          {item.qcImages.length > 0 && (
+            <div className="mt-5 flex items-center gap-2">
+              {item.qcImages.slice(0, 3).map((src, i) => (
+                <button
+                  key={src + i}
+                  type="button"
+                  onClick={() => setLightbox(i)}
+                  className="h-14 w-14 overflow-hidden rounded-lg bg-studio ring-1 ring-black/[0.06] transition hover:ring-ink dark:bg-studio-dark dark:ring-white/10"
+                  aria-label={`Open QC photo ${i + 1}`}
+                >
+                  <SmartImage src={src} alt="" className="h-full w-full object-cover" />
+                </button>
+              ))}
+              <a href="#qc-pictures" className="ml-1 text-[12px] font-medium underline underline-offset-4 text-black/60 hover:text-ink dark:text-white/60 dark:hover:text-paper">
+                See all {item.qcImages.length} QC photos
+              </a>
+            </div>
+          )}
+
           {/* Variant selector */}
           {item.variants.length > 0 && (
             <div className="mt-8">
@@ -247,7 +268,7 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
       </div>
 
       {/* QC Pictures */}
-      <section className="border-t border-line py-12 dark:border-line-dark">
+      <section id="qc-pictures" className="scroll-mt-20 border-t border-line py-12 dark:border-line-dark">
         <div className="mb-7 flex items-center gap-3">
           <h2 className="font-serif text-[2.2rem] leading-none tracking-tight">QC Pictures</h2>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.05] px-2.5 py-1 text-[11px] font-semibold tabular-nums dark:bg-white/[0.08]">
@@ -279,10 +300,10 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
       </section>
 
       {/* Related */}
-      <section className="border-t border-line py-12 dark:border-line-dark">
-        <h2 className="mb-8 font-serif text-[2.2rem] leading-none tracking-tight">
-          You may also <em className="italic">like</em>
-        </h2>
+      <section className="pb-12">
+        <div className="relative left-1/2 mb-10 w-screen -translate-x-1/2">
+          <Marquee items={[<>You may also <em className="italic">like</em></>, <>You may also <em className="italic">like</em></>]} />
+        </div>
         <ProductGrid items={related} onOpen={onOpen} />
       </section>
 
