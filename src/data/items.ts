@@ -31,7 +31,7 @@ export const ITEMS: Item[] = [
     subCategory: 'Sneakers',
     priceCny: 151,
     weightGrams: 1400,
-    tier: '1:1',
+    tier: 'STANDARD',
     images: [
       '/products/denim-tears-x-nike-air-force-1-low-black/white/01.jpg',
       '/products/denim-tears-x-nike-air-force-1-low-black/white/09.jpg',

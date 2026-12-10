@@ -1,4 +1,4 @@
-export type QualityTier = 'BUDGET' | 'STANDARD' | 'TOP' | '1:1';
+export type QualityTier = 'BUDGET' | 'STANDARD' | 'TOP';
 
 export type CategoryId =
   | 'clothing'

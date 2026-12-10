@@ -37,7 +37,7 @@ The default agent is set by `DEFAULT_AGENT` (Kakobuy). A visitor's choice is sav
 Edit **`src/data/items.ts`**. Each item has:
 
 - `sourceUrl`: the raw Taobao / Weidian / 1688 link (the 12 demo items use dummy IDs, so replace them)
-- `priceCny`, `weightGrams`, `tier` (`BUDGET` | `STANDARD` | `TOP` | `1:1`)
+- `priceCny`, `weightGrams`, `tier` (`BUDGET` | `STANDARD` | `TOP`)
 - `images`: multi-angle studio shots for the gallery
 - `variants`: `{ name, image, filter? }` colourways or batches (`filter` is only a demo tint, so drop it for real photos)
 - `sizes`, `notes`, `bestSeller`, `clicks`

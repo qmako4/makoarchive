@@ -30,7 +30,7 @@ const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const USD_TO_CNY = 7.2;
 const CATEGORIES = ['clothing', 'outerwear', 'shoes', 'running', 'bags', 'watches', 'jewelry', 'accessories'];
-const TIERS = ['BUDGET', 'STANDARD', 'TOP', '1:1'];
+const TIERS = ['BUDGET', 'STANDARD', 'TOP'];
 
 // ---------- args ----------
 const args = process.argv.slice(2);
