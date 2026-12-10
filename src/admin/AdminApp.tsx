@@ -83,7 +83,15 @@ export default function AdminApp() {
       ) : session ? (
         <Creator session={session} onSignedOut={() => setSession(null)} />
       ) : setupError ? (
-        <Notice tone="bad">{setupError}</Notice>
+        <Notice tone="bad">
+          <p className="font-semibold">{setupError}</p>
+          <p className="mt-2">
+            In Cloudflare go to Workers &amp; Pages → makoarchive → Settings → Variables and Secrets, pick the right environment
+            ({window.location.hostname === 'makoarchive.pages.dev' ? 'Production' : 'Preview'} for this address), and add the secrets
+            ADMIN_PASSWORD and GITHUB_TOKEN. Cloudflare only uses new secrets after the next deploy, so redeploy (or ask Claude to)
+            after saving.
+          </p>
+        </Notice>
       ) : (
         <Login onDone={check} />
       )}
