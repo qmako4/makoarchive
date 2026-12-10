@@ -96,7 +96,7 @@ export default function App() {
       ? `${currentItem.title} — MakoArchive`
       : titles[route.name]
         ? `${titles[route.name]} — MakoArchive`
-        : 'MakoArchive — Find the best version faster';
+        : 'MakoArchive — The best curated Taobao finds';
   }, [currentItem, route.name]);
 
   const inCategory = useMemo(() => (category === 'all' ? ITEMS : ITEMS.filter((i) => i.category === category)), [category]);
@@ -250,9 +250,9 @@ export default function App() {
         <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
           <section className="pb-2 pt-9 text-center sm:pt-12">
             <h1 className="font-serif text-[2.35rem] leading-[1.05] tracking-tight sm:text-[3.6rem]">
-              Find the best version <em className="italic">faster</em>
+              The best curated Taobao <em className="italic">finds</em>
             </h1>
-            <p className="mt-2.5 text-[15px] text-black/55 dark:text-white/55">Checked batches. Real QC. One tap to {agent.name}.</p>
+            <p className="mt-2.5 text-[15px] text-black/55 dark:text-white/55">Hand-picked pieces with real QC photos and one-tap links to {agent.name}.</p>
           </section>
 
           {bestSellers.length > 0 && (
