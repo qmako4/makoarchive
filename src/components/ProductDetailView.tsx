@@ -77,16 +77,16 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
         <button
           type="button"
           onClick={onBack}
-          className="flex w-fit items-center gap-1.5 rounded-full border border-line px-3.5 py-1.5 font-medium transition hover:border-black/30 dark:border-line-dark dark:hover:border-white/30"
+          className="hidden w-fit items-center gap-1.5 rounded-full border border-line px-3.5 sm:flex py-1.5 font-medium transition hover:border-black/30 dark:border-line-dark dark:hover:border-white/30"
         >
           <ArrowLeft width={14} height={14} /> Back to catalog
         </button>
       </div>
 
       {/* Two-column layout */}
-      <div className="grid gap-10 py-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16 lg:py-12">
+      <div className="grid grid-cols-1 gap-8 py-6 sm:gap-10 sm:py-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16 lg:py-12">
         {/* Left: gallery */}
-        <div className="lg:sticky lg:top-24 lg:self-start">
+        <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
           <div className="relative aspect-square overflow-hidden rounded-2xl bg-white ring-1 ring-black/[0.04] dark:bg-studio-dark dark:ring-0">
             <SmartImage
               key={main.src + (main.filter ?? '')}
@@ -98,7 +98,7 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
             />
           </div>
           {item.images.length > 1 && (
-            <div className="mt-3 flex gap-3">
+            <div className="no-scrollbar -mx-4 mt-3 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:gap-3 sm:px-0">
               {item.images.map((src, i) => {
                 const on = main.src === src && !main.filter;
                 return (
@@ -106,7 +106,7 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
                     key={src}
                     type="button"
                     onClick={() => setMain({ src })}
-                    className={`aspect-square w-20 overflow-hidden rounded-xl bg-studio transition dark:bg-studio-dark sm:w-24 ${
+                    className={`aspect-square w-[68px] shrink-0 snap-start overflow-hidden rounded-xl bg-white transition dark:bg-studio-dark sm:w-24 ${
                       on ? 'ring-2 ring-ink dark:ring-paper' : 'opacity-70 ring-1 ring-black/5 hover:opacity-100 dark:ring-white/10'
                     }`}
                     aria-label={`View angle ${i + 1}`}
@@ -120,7 +120,7 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
         </div>
 
         {/* Right: details */}
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <TierBadge tier={item.tier} size="md" />
@@ -148,7 +148,7 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
             </div>
           </div>
 
-          <h1 className="mt-5 font-serif text-[2.6rem] leading-[1.02] tracking-tight sm:text-[3.3rem]">{item.title}</h1>
+          <h1 className="mt-4 break-words font-serif text-[2.1rem] leading-[1.05] tracking-tight sm:mt-5 sm:text-[3.3rem]">{item.title}</h1>
           <p className="mt-2 text-[13px] text-black/50 dark:text-white/50">{item.subCategory}</p>
 
           <div className="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -194,7 +194,7 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
               </p>
               {sizeError && !size && <p className="text-[12px] font-medium text-rose-600">Select a size first</p>}
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-3 grid grid-cols-4 gap-2 sm:flex sm:flex-wrap">
               {item.sizes.map((s) => (
                 <button
                   key={s}
@@ -204,7 +204,7 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
                     setSizeError(false);
                   }}
                   aria-pressed={size === s}
-                  className={`h-10 min-w-[52px] rounded-full border px-4 text-[13px] font-medium tabular-nums transition ${
+                  className={`h-11 min-w-[52px] rounded-full border px-3 sm:h-10 sm:px-4 text-[13px] font-medium tabular-nums transition ${
                     size === s
                       ? 'border-ink bg-ink text-paper dark:border-paper dark:bg-paper dark:text-ink'
                       : 'border-line hover:border-black/40 dark:border-line-dark dark:hover:border-white/40'
@@ -247,7 +247,7 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
             </summary>
             <ul className="space-y-2.5 px-5 pb-5 text-[13.5px] leading-relaxed text-black/65 dark:text-white/65">
               {item.notes.map((n) => (
-                <li key={n} className="flex gap-2.5">
+                <li key={n} className="flex min-w-0 gap-2.5 break-words [overflow-wrap:anywhere]">
                   <span className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-current opacity-60" />
                   {n}
                 </li>
@@ -296,6 +296,26 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
         </h2>
         <ProductGrid items={related} onOpen={onOpen} />
       </section>
+
+      {/* Mobile: price + Buy stay within thumb reach, above the tab bar */}
+      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-line/80 bg-paper/95 px-4 py-2.5 backdrop-blur-xl dark:border-line-dark/80 dark:bg-ink/95 md:hidden">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-[11.5px] text-black/50 dark:text-white/50">{item.title}</p>
+            <p className="text-[16px] font-semibold tabular-nums leading-tight">{price(item.priceCny)}</p>
+          </div>
+          <a
+            href={buyUrl}
+            target="_blank"
+            rel="noopener noreferrer sponsored"
+            className="ml-auto flex h-11 shrink-0 items-center gap-1.5 rounded-full px-5 text-[14px] font-semibold text-white"
+            style={{ backgroundColor: agent.color }}
+          >
+            Buy on {agent.name} <ArrowUpRight width={15} height={15} />
+          </a>
+        </div>
+      </div>
+      <div className="h-16 md:hidden" aria-hidden />
 
       <Lightbox images={item.qcImages} index={lightbox} onIndex={setLightbox} onClose={() => setLightbox(null)} title={item.title} />
     </div>

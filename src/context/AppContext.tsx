@@ -70,7 +70,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0E0E10' : '#FAFAFA');
     try {
-      localStorage.setItem('ma:theme', theme);
+      localStorage.setItem('ma:theme-v2', theme);
     } catch {
       /* ignore */
     }
