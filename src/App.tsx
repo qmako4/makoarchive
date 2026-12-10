@@ -17,6 +17,9 @@ import { CATEGORIES, getItemBySlug, ITEMS } from './data/items';
 import { itemPath, useRouter } from './lib/router';
 import type { CategoryId, Item, QualityTier } from './types';
 
+/** Below this many pieces the home page shows one simple grid instead of three shelves. */
+const SHELF_MIN = 6;
+
 const TIERS: Array<QualityTier | 'ALL'> = ['ALL', 'STANDARD', 'TOP', '1:1', 'BUDGET'];
 
 /** Small deterministic hash so the "Trending" shelf differs per agent. */
@@ -112,6 +115,12 @@ export default function App() {
         .map((x) => x.i),
     [inCategory, agent.id],
   );
+
+  // Only offer tiers that some piece in this category actually has.
+  const tiersShown = useMemo(() => TIERS.filter((t) => t === 'ALL' || inCategory.some((i) => i.tier === t)), [inCategory]);
+  useEffect(() => {
+    if (!tiersShown.includes(tier)) setTier('ALL');
+  }, [tiersShown, tier]);
 
   const catalogue = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -213,13 +222,15 @@ export default function App() {
                 )}
               </h1>
             </div>
+            {tiersShown.length > 2 && (
             <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Quality tier">
-              {TIERS.map((t) => (
+              {tiersShown.map((t) => (
                 <button key={t} type="button" onClick={() => setTier(t)} aria-pressed={tier === t} className={chip(tier === t)}>
                   {t === 'ALL' ? 'All' : t}
                 </button>
               ))}
             </div>
+            )}
           </div>
           {catalogue.length > 0 ? (
             <ProductGrid items={catalogue} onOpen={openItem} />
@@ -255,32 +266,57 @@ export default function App() {
             <p className="mt-2.5 text-[15px] text-black/55 dark:text-white/55">Hand-picked pieces with real QC photos and one-tap links to {agent.name}.</p>
           </section>
 
-          {bestSellers.length > 0 && (
-            <Shelf
-              icon={<TrendIcon width={17} height={17} />}
-              eyebrow="This week"
-              title="Best sellers"
-              items={bestSellers}
-              onOpen={openItem}
-              onViewAll={() => viewAll('best')}
-            />
+          {inCategory.length === 0 ? (
+            <div className="mt-10 rounded-2xl border border-dashed border-line px-6 py-16 text-center dark:border-line-dark">
+              <p className="font-serif text-3xl">New pieces coming soon</p>
+              <p className="mt-2 text-[13.5px] text-black/55 dark:text-white/55">
+                {category === 'all' ? 'The first finds are being added. Check back shortly.' : 'Nothing in this category yet.'}
+              </p>
+              {category !== 'all' && (
+                <button type="button" onClick={() => setCategory('all')} className="mt-4 text-[13px] underline underline-offset-4">
+                  Show everything
+                </button>
+              )}
+            </div>
+          ) : inCategory.length < SHELF_MIN ? (
+            <section className="pt-8">
+              <div className="mb-5 flex items-center gap-3 text-black/50 dark:text-white/50">
+                <SparkleIcon width={17} height={17} />
+                <p className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.28em]">Just added</p>
+                <span className="h-px flex-1 bg-line dark:bg-line-dark" />
+              </div>
+              <ProductGrid items={newArrivals} onOpen={openItem} />
+            </section>
+          ) : (
+            <>
+              {bestSellers.length > 0 && (
+                <Shelf
+                  icon={<TrendIcon width={17} height={17} />}
+                  eyebrow="This week"
+                  title="Best sellers"
+                  items={bestSellers}
+                  onOpen={openItem}
+                  onViewAll={() => viewAll('best')}
+                />
+              )}
+              <Shelf
+                icon={<SparkleIcon width={17} height={17} />}
+                eyebrow="Just added"
+                title="New arrivals"
+                items={newArrivals}
+                onOpen={openItem}
+                onViewAll={() => viewAll('new')}
+              />
+              <Shelf
+                icon={<span className="block h-2 w-2 rounded-full" style={{ backgroundColor: agent.color }} />}
+                eyebrow={`Trending on ${agent.name}`}
+                title="Most clicked"
+                items={trending}
+                onOpen={openItem}
+                onViewAll={() => viewAll('featured')}
+              />
+            </>
           )}
-          <Shelf
-            icon={<SparkleIcon width={17} height={17} />}
-            eyebrow="Just added"
-            title="New arrivals"
-            items={newArrivals}
-            onOpen={openItem}
-            onViewAll={() => viewAll('new')}
-          />
-          <Shelf
-            icon={<span className="block h-2 w-2 rounded-full" style={{ backgroundColor: agent.color }} />}
-            eyebrow={`Trending on ${agent.name}`}
-            title="Most clicked"
-            items={trending}
-            onOpen={openItem}
-            onViewAll={() => viewAll('featured')}
-          />
         </div>
       </>
     );

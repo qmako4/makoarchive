@@ -289,13 +289,15 @@ export function ProductDetailView({ item, onBack, onOpen, onCategory }: Props) {
         )}
       </section>
 
-      {/* Related */}
-      <section className="border-t border-line py-12 dark:border-line-dark">
-        <h2 className="mb-8 font-serif text-[2.2rem] leading-none tracking-tight">
-          You may also <em className="italic">like</em>
-        </h2>
-        <ProductGrid items={related} onOpen={onOpen} />
-      </section>
+      {/* Related (hidden until there is something else to show) */}
+      {related.length > 0 && (
+        <section className="border-t border-line py-12 dark:border-line-dark">
+          <h2 className="mb-8 font-serif text-[2.2rem] leading-none tracking-tight">
+            You may also <em className="italic">like</em>
+          </h2>
+          <ProductGrid items={related} onOpen={onOpen} />
+        </section>
+      )}
 
       {/* Mobile: price + Buy stay within thumb reach, above the tab bar */}
       <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-line/80 bg-paper/95 px-4 py-2.5 backdrop-blur-xl dark:border-line-dark/80 dark:bg-ink/95 md:hidden">
