@@ -1,0 +1,102 @@
+# MakoArchive
+
+A curated catalogue with QC photos, batch notes, a haul estimator and one-tap links to six shopping agents.
+Built with **Vite + React + TypeScript + Tailwind CSS**, ready to deploy on **Cloudflare Pages**.
+
+## Quick start
+
+```bash
+npm install
+npm run dev       # http://localhost:5173
+npm run build     # type-checks, then builds to dist/
+npm run preview   # serves the production build
+```
+
+## 1. Add your referral codes (do this first)
+
+Open **`src/config/agents.ts`** and replace the placeholder codes:
+
+| Agent       | Placeholder          | Query param used     |
+|-------------|----------------------|----------------------|
+| Kakobuy     | `YOUR_KAKO_CODE`     | `affcode`            |
+| AllChinaBuy | `YOUR_ACB_CODE`      | `partnercode`        |
+| Superbuy    | `YOUR_SUPERBUY_CODE` | `partnercode`        |
+| OopBuy      | `YOUR_OOPBUY_CODE`   | `inviteCode`         |
+| CSSBuy      | `YOUR_CSSBUY_CODE`   | `promotionCode`      |
+| CNFans      | `YOUR_CNFANS_CODE`   | `ref`                |
+
+Every **Buy on …** button, the **Link Converter** and the **Copy Formatted Haul List** output go through
+`buildAgentUrl(rawUrl, agentId)` in that file. If an agent changes its URL format, edit its entry in
+`BUILDERS` there. **Click one link per agent after deploying to confirm your code is credited**, because agents
+change their URL formats from time to time.
+
+The default agent is set by `DEFAULT_AGENT` (Kakobuy). A visitor's choice is saved in `localStorage`.
+
+## 2. Add your products
+
+Edit **`src/data/items.ts`**. Each item has:
+
+- `sourceUrl`: the raw Taobao / Weidian / 1688 link (the 12 demo items use dummy IDs, so replace them)
+- `priceCny`, `weightGrams`, `tier` (`BUDGET` | `STANDARD` | `TOP` | `1:1`)
+- `images`: multi-angle studio shots for the gallery
+- `variants`: `{ name, image, filter? }` colourways or batches (`filter` is only a demo tint, so drop it for real photos)
+- `sizes`, `notes`, `bestSeller`, `clicks`
+- `qcImages`: warehouse QC photos (an empty array hides the QC badge)
+
+The demo images are Unsplash placeholders. Swap them for your own photos, ideally hosted in `public/` or on
+Cloudflare Images/R2.
+
+## 3. Currency & shipping
+
+`src/config/currencies.ts` holds the static CNY → GBP/USD/EUR rates (`perCny`) and the shipping estimate model
+(`SHIPPING`: packaging grams, first 500 g price, each extra 500 g). Update the rates every so often.
+
+## 4. Deploy: GitHub → Cloudflare Pages
+
+1. Push this folder to a GitHub repo:
+   ```bash
+   git init && git add . && git commit -m "MakoArchive"
+   git branch -M main
+   git remote add origin https://github.com/<you>/makoarchive.git
+   git push -u origin main
+   ```
+2. In the Cloudflare dashboard go to **Workers & Pages → Create → Pages → Connect to Git** and pick the repo.
+3. Build settings:
+   - Framework preset: **Vite** (or None)
+   - Build command: `npm run build`
+   - Build output directory: `dist`
+   - Environment variable (optional): `NODE_VERSION = 20`
+4. Deploy. Every push to `main` redeploys automatically, and pull requests get preview URLs.
+
+`wrangler.toml` sets `pages_build_output_dir = "dist"`, so you can also deploy from the CLI:
+
+```bash
+npm run build
+npx wrangler pages deploy
+```
+
+`public/_redirects` sends every path to `index.html`, so deep links such as `/item/court-low-leather-sneaker`
+work on refresh.
+
+## Project structure
+
+```
+src/
+  config/agents.ts         agents, brand colours, referral codes, buildAgentUrl, link parsing
+  config/currencies.ts     currencies, conversion, shipping estimate
+  context/AppContext.tsx   agent / currency / theme / haul state (persisted)
+  data/items.ts            categories + catalogue
+  lib/                     router, storage, clipboard, small hooks
+  components/
+    Navbar.tsx             monogram, nav, currency pill, theme toggle, agent switcher, haul button
+    HeroSearch.tsx         serif hero + search + Paste Link
+    CategoryStrip.tsx      circular category thumbnails
+    ProductCard.tsx        catalogue card + grid
+    ProductDetailView.tsx  product page: gallery, swatches, sizes, CTA, notes, QC grid, related
+    Lightbox.tsx           full-screen QC viewer (keyboard + click-to-zoom)
+    HaulDrawer.tsx         haul estimator slide-over
+    LinkConverterModal.tsx paste any link → links for all six agents
+```
+
+---
+Independent catalogue. Not affiliated with any brand or shopping agent.
