@@ -78,7 +78,7 @@ Check the title, price, tier and category, and delete any photos you don't want,
 
 ## 2b. Add a product from your phone (/admin)
 
-Open **`https://makoarchive.pages.dev/admin`**, sign in, paste a Yupoo album link and press **Load product**.
+Open **`https://makoarchive.pages.dev/admin`**, sign in, paste a Yupoo album link (or a Taobao, Weidian or 1688 link: those sites often block servers, so you may need to type the title and add photos from your phone) and press **Load product**.
 The page reads the album (title, price guess, sizes, Weidian / Taobao link, photos), makes the white-background
 shots on your device, and shows everything as an editable draft. Tap photos to leave them out, ★ to make one the
 cover, then press **Publish**. That saves the photos and the new entry in `src/data/items.ts` to GitHub in one
