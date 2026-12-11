@@ -10,7 +10,7 @@
  *   GITHUB_BRANCH   default main (the branch Cloudflare publishes from)
  *   YUPOO_STORES    seller Yupoo stores to search for a pasted listing's real photos (default woodtableguy888)
  */
-import { buildEntry, existingSlugs, insertEntry, nextId, type PublishItem } from './yupoo';
+import { applyCategoryChanges, buildEntry, existingSlugs, insertEntry, listProducts, nextId, type CategoryChange, type PublishItem } from './yupoo';
 
 export interface AdminEnv {
   ADMIN_PASSWORD?: string;
@@ -128,6 +128,43 @@ async function readItems(env: AdminEnv, ref: string) {
 
 export async function listSlugs(env: AdminEnv) {
   return existingSlugs(await readItems(env, branchOf(env)));
+}
+
+export async function listCatalogue(env: AdminEnv) {
+  return listProducts(await readItems(env, branchOf(env)));
+}
+
+/** One commit that changes only src/data/items.ts. Retries once if the branch moved meanwhile. */
+async function commitItems(env: AdminEnv, message: string, edit: (src: string) => string) {
+  const branch = branchOf(env);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ref = await gh<{ object: { sha: string } }>(env, `/git/ref/heads/${branch}`);
+    const head = ref.object.sha;
+    const commit = await gh<{ tree: { sha: string } }>(env, `/git/commits/${head}`);
+    const updated = edit(await readItems(env, head));
+    const tree = await gh<{ sha: string }>(env, '/git/trees', {
+      method: 'POST',
+      body: { base_tree: commit.tree.sha, tree: [{ path: ITEMS_PATH, mode: '100644', type: 'blob', content: updated }] },
+    });
+    const made = await gh<{ sha: string; html_url: string }>(env, '/git/commits', {
+      method: 'POST',
+      body: { message, tree: tree.sha, parents: [head] },
+    });
+    try {
+      await gh(env, `/git/refs/heads/${branch}`, { method: 'PATCH', body: { sha: made.sha, force: false } });
+      return { commitUrl: made.html_url, branch };
+    } catch (e) {
+      if (attempt === 0 && e instanceof GitHubError && e.status === 422) continue;
+      throw e;
+    }
+  }
+  throw new GitHubError('The branch kept changing. Try again.', 409);
+}
+
+/** Moves products to other categories in one commit. */
+export async function saveCategories(env: AdminEnv, changes: CategoryChange[]) {
+  const what = changes.length === 1 ? changes[0].slug : `${changes.length} products`;
+  return commitItems(env, `Move ${what} to another category from the admin page`, (src) => applyCategoryChanges(src, changes));
 }
 
 /** Uploads one file's bytes as a git blob and returns its sha. */

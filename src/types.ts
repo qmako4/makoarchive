@@ -1,19 +1,14 @@
-export type QualityTier = 'BUDGET' | 'STANDARD' | 'TOP';
+import type { CategoryId } from './config/categories';
 
-export type CategoryId =
-  | 'clothing'
-  | 'outerwear'
-  | 'shoes'
-  | 'running'
-  | 'bags'
-  | 'watches'
-  | 'jewelry'
-  | 'accessories';
+export type { CategoryId };
+
+export type QualityTier = 'BUDGET' | 'STANDARD' | 'TOP';
 
 export interface Category {
   id: CategoryId;
   label: string;
-  image: string;
+  /** Circle picture until the category has a product. */
+  image?: string;
 }
 
 export interface Variant {

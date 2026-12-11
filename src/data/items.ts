@@ -1,3 +1,4 @@
+import { CATEGORY_LIST } from '../config/categories';
 import type { Category, Item } from '../types';
 
 /**
@@ -6,20 +7,8 @@ import type { Category, Item } from '../types';
  * the admin page looks for it to know where to add.
  */
 
-/** Fallback pictures for category circles (a category with products uses its newest product photo). */
-const u = (id: string, w = 900, extra = '') =>
-  `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&h=${w}&q=80${extra}`;
-
-export const CATEGORIES: Category[] = [
-  { id: 'clothing', label: 'Clothing', image: u('1521572163474-6864f9cf17ab', 200) },
-  { id: 'outerwear', label: 'Outerwear', image: u('1551028719-00167b16eac5', 200) },
-  { id: 'shoes', label: 'Shoes', image: u('1549298916-b41d501d3772', 200) },
-  { id: 'running', label: 'Running', image: u('1542291026-7eec264c27ff', 200) },
-  { id: 'bags', label: 'Bags', image: u('1548036328-c9fa89d128fa', 200) },
-  { id: 'watches', label: 'Watches', image: u('1523275335684-37898b6baf30', 200) },
-  { id: 'jewelry', label: 'Jewelry', image: u('1515562141207-7a88fb7ce338', 200) },
-  { id: 'accessories', label: 'Accessories', image: u('1572635196237-14b3f281503f', 200) },
-];
+/** The categories themselves are listed in src/config/categories.ts. */
+export const CATEGORIES: Category[] = CATEGORY_LIST.map((c) => ({ id: c.id, label: c.label, image: 'image' in c ? c.image : undefined }));
 
 export const ITEMS: Item[] = [
   // Imported from Yupoo: https://woodtableguy888.x.yupoo.com/albums/187859761

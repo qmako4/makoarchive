@@ -29,7 +29,36 @@ const ITEMS_FILE = path.join(ROOT, 'src/data/items.ts');
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const USD_TO_CNY = 7.2;
-const CATEGORIES = ['clothing', 'outerwear', 'shoes', 'running', 'bags', 'watches', 'jewelry', 'accessories'];
+// Same list and guesses as src/config/categories.ts (kept here so this runs without TypeScript).
+// [id, guess, sub-category, grams, sizes]
+const SHOE = ['40', '41', '42', '43', '44'];
+const CLOTH = ['S', 'M', 'L', 'XL'];
+const ONE = ['One size'];
+const CATEGORY_LIST = [
+  ['slides', /(slide|sandal|slipper|foam runner|拖鞋|凉鞋)/, 'Slides', 900, SHOE],
+  ['boots', /(\bboots?\b|靴)/, 'Boots', 1800, SHOE],
+  ['running', /(running|runner|hoka|gel-|kayano|nimbus|on cloud|跑鞋)/, 'Running', 1200, SHOE],
+  ['shoes', /(af1|air force|jordan|dunk|sneaker|shoe|yeezy|trainer|loafer|鞋)/, 'Sneakers', 1400, SHOE],
+  ['wallets', /(wallet|card ?holder|card case|钱包|卡包)/, 'Wallets', 300, ONE],
+  ['bags', /(bag|backpack|tote|duffle|包)/, 'Bags', 1000, ONE],
+  ['belts', /(\bbelts?\b|皮带|腰带)/, 'Belts', 500, ['85', '90', '95', '100', '105']],
+  ['hats', /(\bhats?\b|\bcaps?\b|beanie|bucket hat|帽)/, 'Hats', 250, ONE],
+  ['eyewear', /(sunglass|glasses|eyewear|眼镜)/, 'Sunglasses', 300, ONE],
+  ['watches', /(watch|表)/, 'Watches', 400, ONE],
+  ['jewelry', /(necklace|\brings?\b|bracelet|earring|pendant|项链|手链|戒指|耳环)/, 'Jewelry', 150, ONE],
+  ['tracksuits', /(tracksuit|track suit|套装)/, 'Tracksuits', 1200, CLOTH],
+  ['outerwear', /(jacket|coat|puffer|parka|windbreaker|gilet|外套|羽绒)/, 'Jackets', 1200, CLOTH],
+  ['hoodies', /(hoodie|sweatshirt|sweater|crewneck|knit|jumper|cardigan|卫衣|毛衣)/, 'Hoodies', 800, CLOTH],
+  ['tops', /(t-shirt|tshirt|\btee\b|shirt|polo|jersey|短袖|t恤|衬衫)/, 'T-Shirts', 300, CLOTH],
+  ['pants', /(pants|jeans|trousers|shorts|joggers|sweatpants|denim|裤)/, 'Pants', 600, CLOTH],
+  ['clothing', null, 'New in', 600, CLOTH],
+  ['accessories', /(scarf|glove|sock|keychain|phone case|围巾|手套|袜)/, 'Accessories', 300, ONE],
+];
+const CATEGORIES = CATEGORY_LIST.map((c) => c[0]);
+const defaultsOf = (id) => {
+  const [, , sub, grams, sizes] = CATEGORY_LIST.find((c) => c[0] === id);
+  return { sub, grams, sizes };
+};
 const TIERS = ['BUDGET', 'STANDARD', 'TOP'];
 
 // ---------- args ----------
@@ -180,12 +209,7 @@ function guessSizes(text) {
 
 function guessCategory(text) {
   const t = text.toLowerCase();
-  if (/(af1|air force|jordan|dunk|sneaker|shoe|yeezy|trainer|鞋)/.test(t)) return 'shoes';
-  if (/(bag|backpack|tote|包)/.test(t)) return 'bags';
-  if (/(watch|表)/.test(t)) return 'watches';
-  if (/(jacket|coat|puffer|parka|外套)/.test(t)) return 'outerwear';
-  if (/(necklace|ring|bracelet|earring)/.test(t)) return 'jewelry';
-  return 'clothing';
+  return CATEGORY_LIST.find(([, re]) => re && re.test(t))?.[0] ?? 'clothing';
 }
 
 const slugify = (s) =>
@@ -289,15 +313,15 @@ const entry = `  // DRAFT imported from Yupoo: ${albumUrl ?? fromFile}
     slug: ${q(slug)},
     title: ${q(title)},
     category: ${q(category)},
-    subCategory: ${q(category === 'shoes' ? 'Sneakers' : 'New in')},
+    subCategory: ${q(defaultsOf(category).sub)},
     priceCny: ${priceCny}, // guessed from the album title, check it
-    weightGrams: ${category === 'shoes' ? 1400 : 600},
+    weightGrams: ${defaultsOf(category).grams},
     tier: ${q(tier)},
     images: [
 ${gallery.map((s) => `      ${q(s)},`).join('\n')}
     ],
     variants: [{ name: 'Default', image: ${q(thumb)} }],
-    sizes: [${(sizes.length ? sizes : category === 'shoes' ? ['40', '41', '42', '43', '44'] : ['One size']).map(q).join(', ')}],
+    sizes: [${(sizes.length ? sizes : defaultsOf(category).sizes).map(q).join(', ')}],
     qcImages: [
 ${saved.map((s) => `      ${q(s)},`).join('\n')}
     ],

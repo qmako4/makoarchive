@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORY_IDS, guessCategory, SLUG_RE, TIER_IDS, USD_TO_CNY, slugify, type AlbumDraft, type AlbumPhoto, type PublishItem, type YupooMatch } from './yupoo';
+import { categoryLabel } from '../config/categories';
+import { CATEGORY_IDS, categoryDefaults, guessCategory, SLUG_RE, TIER_IDS, USD_TO_CNY, slugify, type AlbumDraft, type AlbumPhoto, type ListedProduct, type PublishItem, type YupooMatch } from './yupoo';
 import { qcJpeg, whiteJpeg } from './whiten';
 
 type Photo = {
@@ -37,6 +38,7 @@ const ghost = `${btn} border border-line dark:border-line-dark`;
 export default function AdminApp() {
   const [session, setSession] = useState<Session | null | 'checking'>('checking');
   const [setupError, setSetupError] = useState('');
+  const [tab, setTab] = useState<'add' | 'categories'>('add');
 
   const check = useCallback(async () => {
     try {
@@ -65,7 +67,7 @@ export default function AdminApp() {
           <a href="/" className="font-serif text-2xl">
             MakoArchive
           </a>
-          <p className="text-xs text-neutral-500">Add a product from a link</p>
+          <p className="text-xs text-neutral-500">{tab === 'add' ? 'Add a product from a link' : 'Put products in categories'}</p>
         </div>
         {session && session !== 'checking' && (
           <button
@@ -82,7 +84,33 @@ export default function AdminApp() {
       {session === 'checking' ? (
         <p className="text-sm text-neutral-500">Loading…</p>
       ) : session ? (
-        <Creator session={session} onSignedOut={() => setSession(null)} />
+        <>
+          <nav className="mb-6 flex gap-2" aria-label="Admin sections">
+            {(
+              [
+                ['add', 'Add a product'],
+                ['categories', 'Categories'],
+              ] as const
+            ).map(([id, name]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={tab === id}
+                onClick={() => setTab(id)}
+                className={`rounded-full border px-4 py-2 text-sm font-semibold ${
+                  tab === id ? 'border-ink bg-ink text-paper dark:border-paper dark:bg-paper dark:text-ink' : 'border-line dark:border-line-dark'
+                }`}
+              >
+                {name}
+              </button>
+            ))}
+          </nav>
+          {/* Kept mounted so a half-finished product survives a look at the other tab. */}
+          <div hidden={tab !== 'add'}>
+            <Creator session={session} onSignedOut={() => setSession(null)} />
+          </div>
+          {tab === 'categories' && <Categories session={session} onSignedOut={() => setSession(null)} />}
+        </>
       ) : setupError ? (
         <Notice tone="bad">
           <p className="font-semibold">{setupError}</p>
@@ -96,6 +124,166 @@ export default function AdminApp() {
       ) : (
         <Login onDone={check} />
       )}
+    </div>
+  );
+}
+
+/** The category <option>s, named as shoppers see them. */
+function CategoryOptions() {
+  return (
+    <>
+      {CATEGORY_IDS.map((c) => (
+        <option key={c} value={c}>
+          {categoryLabel(c)}
+        </option>
+      ))}
+    </>
+  );
+}
+
+/** Switches a draft's category, and swaps in that category's sub-category, weight and sizes unless they were edited. */
+function withCategory(d: AlbumDraft, category: AlbumDraft['category']): AlbumDraft {
+  const was = categoryDefaults(d.category);
+  const now = categoryDefaults(category);
+  const same = (a: string[], b: string[]) => a.join('|') === b.join('|');
+  return {
+    ...d,
+    category,
+    subCategory: !d.subCategory.trim() || d.subCategory === was.subCategory || d.subCategory === 'New in' ? now.subCategory : d.subCategory,
+    weightGrams: d.weightGrams === was.weightGrams ? now.weightGrams : d.weightGrams,
+    sizes: same(d.sizes, was.sizes) || same(d.sizes, ['One size']) ? now.sizes : d.sizes,
+  };
+}
+
+/** Every product with a category picker: change some, then save them all in one go. */
+function Categories({ session, onSignedOut }: { session: Session; onSignedOut: () => void }) {
+  const [products, setProducts] = useState<ListedProduct[] | null>(null);
+  const [edits, setEdits] = useState<Record<string, { category: string; subCategory: string }>>({});
+  const [show, setShow] = useState('all');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<{ commitUrl: string; branch: string; count: number } | null>(null);
+
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      setProducts((await api<{ products: ListedProduct[] }>('/api/admin/categories')).products);
+      setEdits({});
+    } catch (e) {
+      if ((e as { status?: number }).status === 401) onSignedOut();
+      setError((e as Error).message);
+    }
+  }, [onSignedOut]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const current = (p: ListedProduct) => edits[p.slug] ?? { category: p.category, subCategory: p.subCategory };
+  const changes = (products ?? [])
+    .filter((p) => edits[p.slug] && (edits[p.slug].category !== p.category || edits[p.slug].subCategory.trim() !== p.subCategory))
+    .map((p) => ({ slug: p.slug, ...edits[p.slug] }));
+
+  const setCategory = (p: ListedProduct, category: string) => {
+    const was = current(p);
+    // Swap in the new category's usual sub-category, unless it was typed by hand.
+    const autoSub = !was.subCategory.trim() || was.subCategory === categoryDefaults(was.category).subCategory || was.subCategory === 'New in';
+    setEdits((e) => ({ ...e, [p.slug]: { category, subCategory: autoSub ? categoryDefaults(category).subCategory : was.subCategory } }));
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const out = await api<{ commitUrl: string; branch: string }>('/api/admin/categories', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ changes }),
+      });
+      setSaved({ ...out, count: changes.length });
+      setProducts((ps) => ps?.map((p) => (edits[p.slug] ? { ...p, ...edits[p.slug], subCategory: edits[p.slug].subCategory.trim() } : p)) ?? ps);
+      setEdits({});
+    } catch (e) {
+      if ((e as { status?: number }).status === 401) onSignedOut();
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!products) return error ? <Notice tone="bad">{error}</Notice> : <p className="text-sm text-neutral-500">Loading products…</p>;
+
+  const counts = new Map<string, number>();
+  products.forEach((p) => counts.set(p.category, (counts.get(p.category) ?? 0) + 1));
+  const shown = [...products].reverse().filter((p) => show === 'all' || p.category === show);
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-neutral-500">
+        Pick a new category for any product, then press Save. Every change is saved in one go, and the shop updates a minute or two
+        later. A category only shows in the shop once it has a product.
+      </p>
+      {!session.githubReady && <Notice tone="warn">GITHUB_TOKEN is not set in Cloudflare yet, so Save can’t store changes.</Notice>}
+      <div>
+        <label className={label}>Show</label>
+        <select className={input} value={show} onChange={(e) => setShow(e.target.value)}>
+          <option value="all">All products ({products.length})</option>
+          {CATEGORY_IDS.map((c) => (
+            <option key={c} value={c}>
+              {categoryLabel(c)} ({counts.get(c) ?? 0})
+            </option>
+          ))}
+        </select>
+      </div>
+      {shown.length === 0 && <p className="text-sm text-neutral-500">No products in this category yet.</p>}
+      <ul className="divide-y divide-line dark:divide-line-dark">
+        {shown.map((p) => {
+          const c = current(p);
+          return (
+            <li key={p.slug} className="flex gap-3 py-3">
+              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-studio dark:bg-studio-dark">
+                {p.thumb && <img src={p.thumb} alt="" loading="lazy" className="h-full w-full object-cover" />}
+              </div>
+              <div className="min-w-0 flex-1 space-y-2">
+                <a href={`/item/${p.slug}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold">
+                  {p.title}
+                </a>
+                <div className="grid grid-cols-2 gap-2">
+                  <select aria-label="Category" className={input} value={c.category} onChange={(e) => setCategory(p, e.target.value)}>
+                    <CategoryOptions />
+                  </select>
+                  <input
+                    aria-label="Sub-category"
+                    className={input}
+                    value={c.subCategory}
+                    onChange={(e) => setEdits((ed) => ({ ...ed, [p.slug]: { ...c, subCategory: e.target.value } }))}
+                  />
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {error && <Notice tone="bad">{error}</Notice>}
+      {saved && changes.length === 0 && (
+        <Notice tone="good">
+          Saved {saved.count === 1 ? '1 change' : `${saved.count} changes`} to {saved.branch}.{' '}
+          <a href={saved.commitUrl} target="_blank" rel="noreferrer" className="underline">
+            See the change
+          </a>
+          . The shop updates once Cloudflare has redeployed.
+        </Notice>
+      )}
+      <div className="sticky bottom-4 flex gap-2">
+        <button className={primary} disabled={!changes.length || saving || !session.githubReady} onClick={save}>
+          {saving ? 'Saving…' : changes.length ? `Save ${changes.length === 1 ? '1 change' : `${changes.length} changes`}` : 'Save'}
+        </button>
+        {changes.length > 0 && (
+          <button className={ghost} disabled={saving} onClick={() => setEdits({})}>
+            Undo
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -264,16 +452,18 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
   const set = <K extends keyof AlbumDraft>(k: K, v: AlbumDraft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
 
   // The link name follows the title until it is edited by hand.
-  const setTitle = (title: string) =>
-    setDraft((d) => {
-      if (!d) return d;
-      const follow = !d.slug || d.slug === slugify(d.title) || /^product-\d+$/.test(d.slug);
-      const next = { ...d, title, slug: follow && /[a-z0-9]/i.test(title) ? slugify(title) : d.slug };
-      // A listing that couldn't be read has no guessed category yet: guess it from the typed title.
-      if (!d.rawTitle && guessCategory(title) === 'shoes' && d.category !== 'shoes')
-        Object.assign(next, { category: 'shoes', subCategory: 'Sneakers', weightGrams: 1400 });
-      return next;
-    });
+  const setTitle = (title: string) => {
+    if (!draft) return;
+    const follow = !draft.slug || draft.slug === slugify(draft.title) || /^product-\d+$/.test(draft.slug);
+    let next = { ...draft, title, slug: follow && /[a-z0-9]/i.test(title) ? slugify(title) : draft.slug };
+    // A listing that couldn't be read has no guessed category yet: guess it from the typed title.
+    const guess = guessCategory(title);
+    if (!draft.rawTitle && guess !== draft.category) {
+      next = withCategory(next, guess);
+      if (sizesText === draft.sizes.join(', ')) setSizesText(next.sizes.join(', '));
+    }
+    setDraft(next);
+  };
 
   const addFiles = (files: FileList | null) => {
     if (!files?.length || !draft) return;
@@ -535,12 +725,16 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={label}>Category</label>
-              <select className={input} value={draft.category} onChange={(e) => set('category', e.target.value as AlbumDraft['category'])}>
-                {CATEGORY_IDS.map((c) => (
-                  <option key={c} value={c}>
-                    {c[0].toUpperCase() + c.slice(1)}
-                  </option>
-                ))}
+              <select
+                className={input}
+                value={draft.category}
+                onChange={(e) => {
+                  const next = withCategory(draft, e.target.value as AlbumDraft['category']);
+                  setDraft(next);
+                  if (sizesText === draft.sizes.join(', ')) setSizesText(next.sizes.join(', '));
+                }}
+              >
+                <CategoryOptions />
               </select>
             </div>
             <div>
