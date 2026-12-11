@@ -103,6 +103,20 @@ site) and `GITHUB_REPO` (default `qmako4/makoarchive`). The code is in `src/admi
 For local testing put the same names in a `.dev.vars` file (git-ignored) and run
 `npm run build && npx wrangler pages dev dist`.
 
+## 2c. Categories
+
+**Putting a product in a category.** When you add a product at /admin, the category is guessed from its title (a "Yeezy Slide"
+goes to Slides & Sandals, a "Gucci belt" to Belts) and you can change it in the **Category** picker before you publish.
+Picking a category also fills in its usual sub-category, weight and sizes unless you typed your own.
+To move products that are already in the shop, open the **Categories** tab at /admin, pick a new category for each
+product (the **Show** picker narrows the list to one category) and press **Save**: every change goes to GitHub in one
+commit and the shop updates after Cloudflare redeploys.
+
+**Adding or renaming a category.** All categories live in **`src/config/categories.ts`**: one line each with its name, the
+title words that guess it, and the defaults for a new product. The shop's category circles, the admin pickers and the
+publish check all read that list, and a category only shows in the shop once it has a product. `scripts/import-yupoo.mjs`
+keeps a copy of the ids and guesses, so update it too.
+
 ## 3. Currency & shipping
 
 `src/config/currencies.ts` holds the static CNY → GBP/USD/EUR rates (`perCny`) and the shipping estimate model

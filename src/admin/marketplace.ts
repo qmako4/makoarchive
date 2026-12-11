@@ -4,7 +4,7 @@
  * the draft always gets the clean source link, and the title, price and photos are filled
  * in when the page gives them. Otherwise the admin types them and adds photos from the phone.
  */
-import { decode, guessCategory, slugify, type AlbumDraft, type AlbumPhoto } from './yupoo';
+import { categoryDefaults, decode, guessCategory, slugify, type AlbumDraft, type AlbumPhoto } from './yupoo';
 
 export type Market = 'taobao' | 'weidian' | '1688';
 
@@ -88,6 +88,7 @@ export function parseMarketPage(html: string) {
 export function draftFromMarket(link: { market: Market; url: string }, page: ReturnType<typeof parseMarketPage> | null): AlbumDraft {
   const title = page?.title ?? '';
   const category = guessCategory(title);
+  const defaults = categoryDefaults(category);
   const photos: AlbumPhoto[] = (page?.images ?? []).map((src, i) => ({ id: `m${i}`, original: src, big: src }));
   return {
     albumUrl: link.url,
@@ -97,11 +98,11 @@ export function draftFromMarket(link: { market: Market; url: string }, page: Ret
     title,
     slug: title ? slugify(title) : '',
     category,
-    subCategory: category === 'shoes' ? 'Sneakers' : 'New in',
+    subCategory: defaults.subCategory,
     tier: 'STANDARD',
     priceCny: page?.priceCny ?? 0,
-    weightGrams: category === 'shoes' ? 1400 : 600,
-    sizes: category === 'shoes' ? ['40', '41', '42', '43', '44'] : ['One size'],
+    weightGrams: defaults.weightGrams,
+    sizes: defaults.sizes,
     sourceUrl: link.url,
     notes: [],
     photos,

@@ -48,7 +48,7 @@ export function CategoryStrip({ active, onChange }: Props) {
             <li key={c.id}>
               <button type="button" onClick={() => onChange(c.id)} className="group flex flex-col items-center" aria-pressed={on}>
                 <span className={ring(on)}>
-                  <SmartImage src={c.image} alt="" className="h-full w-full object-cover mix-blend-multiply dark:mix-blend-normal" />
+                  <SmartImage src={c.image ?? ''} alt="" className="h-full w-full object-cover mix-blend-multiply dark:mix-blend-normal" />
                 </span>
                 <span className={label(on)}>{c.label}</span>
               </button>

@@ -4,11 +4,13 @@
  * Pure string code: no DOM, no Node APIs. Same rules as scripts/import-yupoo.mjs.
  */
 
-export const CATEGORY_IDS = ['clothing', 'outerwear', 'shoes', 'running', 'bags', 'watches', 'jewelry', 'accessories'] as const;
+import { CATEGORY_IDS, categoryDefaults, guessCategory, type CategoryId } from '../config/categories';
+
+export { CATEGORY_IDS, categoryDefaults, guessCategory };
 export const TIER_IDS = ['BUDGET', 'STANDARD', 'TOP'] as const;
 export const USD_TO_CNY = 7.2;
 
-export type CategoryIdStr = (typeof CATEGORY_IDS)[number];
+export type CategoryIdStr = CategoryId;
 export type TierStr = (typeof TIER_IDS)[number];
 
 export interface AlbumPhoto {
@@ -179,16 +181,6 @@ export function guessSizes(text: string) {
   return letters ? [...new Set(letters)] : [];
 }
 
-export function guessCategory(text: string): CategoryIdStr {
-  const t = text.toLowerCase();
-  if (/(af1|air force|jordan|dunk|sneaker|shoe|yeezy|trainer|鞋)/.test(t)) return 'shoes';
-  if (/(bag|backpack|tote|包)/.test(t)) return 'bags';
-  if (/(watch|表)/.test(t)) return 'watches';
-  if (/(jacket|coat|puffer|parka|外套)/.test(t)) return 'outerwear';
-  if (/(necklace|ring|bracelet|earring)/.test(t)) return 'jewelry';
-  return 'clothing';
-}
-
 export const slugify = (s: string) =>
   s
     .toLowerCase()
@@ -205,6 +197,7 @@ export function draftFromAlbum(html: string, albumUrl: URL): AlbumDraft {
   const hrefs = album.descHtml.match(/href="([^"]+)"/g)?.map((h) => h.slice(6, -1)).join('\n') ?? '';
   const category = guessCategory(`${album.rawTitle} ${album.description}`);
   const sizes = guessSizes(album.description);
+  const defaults = categoryDefaults(category);
   const sizeLine = album.description.split('\n').find((l) => /size|尺码/i.test(l));
   return {
     albumUrl: albumUrl.toString(),
@@ -214,11 +207,11 @@ export function draftFromAlbum(html: string, albumUrl: URL): AlbumDraft {
     title,
     slug: slugify(title),
     category,
-    subCategory: category === 'shoes' ? 'Sneakers' : 'New in',
+    subCategory: defaults.subCategory,
     tier: 'STANDARD',
     priceCny: guessPriceCny(album.rawTitle),
-    weightGrams: category === 'shoes' ? 1400 : 600,
-    sizes: sizes.length ? sizes : category === 'shoes' ? ['40', '41', '42', '43', '44'] : ['One size'],
+    weightGrams: defaults.weightGrams,
+    sizes: sizes.length ? sizes : defaults.sizes,
     sourceUrl: findSourceUrl(`${album.description}\n${hrefs}`),
     notes: sizeLine ? [sizeLine.trim()] : [],
     photos: album.photos,
@@ -260,6 +253,71 @@ ${qcImages.map((s) => `      ${q(s)},`).join('\n')}
     clicks: 0,
   },
 `;
+}
+
+// ---------- moving existing products between categories ----------
+export interface ListedProduct {
+  slug: string;
+  title: string;
+  category: string;
+  subCategory: string;
+  thumb: string;
+}
+
+const unq = (s: string) => s.replace(/\\(.)/g, '$1');
+const STR = `'((?:[^'\\\\\\n]|\\\\.)*)'`;
+const field = (block: string, name: string) => block.match(new RegExp(`\\n    ${name}: ${STR}`))?.[1];
+
+/** The text of each product entry in src/data/items.ts (from its `  {` line to its `  },` line). */
+function entryBlocks(itemsSrc: string) {
+  const out: { start: number; end: number; text: string }[] = [];
+  const re = /\n  \{\n[\s\S]*?\n  \},?\n/g;
+  for (let m = re.exec(itemsSrc); m; m = re.exec(itemsSrc)) out.push({ start: m.index, end: m.index + m[0].length, text: m[0] });
+  return out;
+}
+
+/** Every product in src/data/items.ts with its category, for the admin's category list. */
+export function listProducts(itemsSrc: string): ListedProduct[] {
+  return entryBlocks(itemsSrc).flatMap(({ text }) => {
+    const slug = field(text, 'slug');
+    const category = field(text, 'category');
+    if (!slug || !category) return [];
+    const thumb = text.match(new RegExp(`\\n    images: \\[\\s*${STR}`))?.[1] ?? '';
+    return [{ slug, title: unq(field(text, 'title') ?? slug), category, subCategory: unq(field(text, 'subCategory') ?? ''), thumb: unq(thumb) }];
+  });
+}
+
+export interface CategoryChange {
+  slug: string;
+  category: string;
+  subCategory: string;
+}
+
+export function validateCategoryChanges(x: unknown): string | null {
+  if (!Array.isArray(x) || !x.length || x.length > 200) return 'Nothing to save';
+  for (const c of x as Partial<CategoryChange>[]) {
+    if (!c || typeof c.slug !== 'string' || !SLUG_RE.test(c.slug)) return 'Bad product';
+    if (!CATEGORY_IDS.includes(c.category as CategoryIdStr)) return 'Unknown category';
+    if (typeof c.subCategory !== 'string' || c.subCategory.length > 80) return 'Bad sub-category';
+  }
+  return null;
+}
+
+/** Sets the category and sub-category of products in src/data/items.ts. Throws if a product isn't found. */
+export function applyCategoryChanges(itemsSrc: string, changes: CategoryChange[]) {
+  let src = itemsSrc;
+  for (const c of changes) {
+    const block = entryBlocks(src).find((b) => field(b.text, 'slug') === c.slug);
+    if (!block) throw new Error(`Couldn't find "${c.slug}" in the catalogue. Reload and try again.`);
+    const sub = c.subCategory.trim() || categoryDefaults(c.category).subCategory;
+    let text = block.text.replace(new RegExp(`(\\n    category: )${STR}`), (_, k: string) => `${k}${q(c.category)}`);
+    text = new RegExp(`\\n    subCategory: ${STR}`).test(text)
+      ? text.replace(new RegExp(`(\\n    subCategory: )${STR}`), (_, k: string) => `${k}${q(sub)}`)
+      : text.replace(/(\n    category: '[^'\n]*',)/, `$1\n    subCategory: ${q(sub)},`);
+    if (field(text, 'category') !== c.category) throw new Error(`Couldn't change the category of "${c.slug}".`);
+    src = src.slice(0, block.start) + text + src.slice(block.end);
+  }
+  return src;
 }
 
 /** Inserts an entry at the end of the ITEMS list. Throws if the file layout is unexpected. */
