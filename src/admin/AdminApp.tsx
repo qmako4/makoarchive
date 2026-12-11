@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORY_IDS, SLUG_RE, TIER_IDS, USD_TO_CNY, slugify, type AlbumDraft, type AlbumPhoto, type PublishItem } from './yupoo';
+import { CATEGORY_IDS, guessCategory, SLUG_RE, TIER_IDS, USD_TO_CNY, slugify, type AlbumDraft, type AlbumPhoto, type PublishItem } from './yupoo';
 import { qcJpeg, whiteJpeg } from './whiten';
 
 type Photo = {
   key: string;
-  src: AlbumPhoto;
+  src?: AlbumPhoto;
+  file?: File;
   status: 'waiting' | 'loading' | 'ready' | 'failed';
   qc?: Blob;
   white?: Blob | null;
@@ -64,7 +65,7 @@ export default function AdminApp() {
           <a href="/" className="font-serif text-2xl">
             MakoArchive
           </a>
-          <p className="text-xs text-neutral-500">Add a product from a Yupoo link</p>
+          <p className="text-xs text-neutral-500">Add a product from a link</p>
         </div>
         {session && session !== 'checking' && (
           <button
@@ -152,6 +153,8 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
   const [draft, setDraft] = useState<AlbumDraft | null>(null);
   const [slugs, setSlugs] = useState<string[]>([]);
   const [githubError, setGithubError] = useState('');
+  const [note, setNote] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [useWhite, setUseWhite] = useState(true);
   const [sizesText, setSizesText] = useState('');
@@ -177,6 +180,7 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
     setDraft(null);
     setPhotos([]);
     setError('');
+    setNote('');
     setDone(null);
   };
 
@@ -186,13 +190,14 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
     setLoading(true);
     const run = runId.current;
     try {
-      const res = await api<{ draft: AlbumDraft; existingSlugs: string[]; githubError: string }>(
+      const res = await api<{ draft: AlbumDraft; note?: string; existingSlugs: string[]; githubError: string }>(
         `/api/admin/album?url=${encodeURIComponent(url.trim())}`,
       );
       if (run !== runId.current) return;
       setDraft(res.draft);
       setSlugs(res.existingSlugs);
       setGithubError(res.githubError);
+      setNote(res.note ?? '');
       setSizesText(res.draft.sizes.join(', '));
       setNotesText(res.draft.notes.join('\n'));
       const list: Photo[] = res.draft.photos.map((p, i) => ({ key: `${i}-${p.id}`, src: p, status: 'waiting', include: true }));
@@ -212,10 +217,15 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
       if (run !== runId.current) return;
       update(p.key, { status: 'loading' });
       try {
-        const q = new URLSearchParams({ big: p.src.big, original: p.src.original, ref: referer });
-        const res = await fetch(`/api/admin/photo?${q}`, { credentials: 'same-origin' });
-        if (!res.ok) throw new Error(String(res.status));
-        const bmp = await createImageBitmap(await res.blob());
+        let source: Blob;
+        if (p.file) source = p.file;
+        else {
+          const q = new URLSearchParams({ big: p.src!.big, original: p.src!.original, ref: referer });
+          const res = await fetch(`/api/admin/photo?${q}`, { credentials: 'same-origin' });
+          if (!res.ok) throw new Error(String(res.status));
+          source = await res.blob();
+        }
+        const bmp = await createImageBitmap(source);
         const qc = await qcJpeg(bmp);
         let white: Blob | null = null;
         try {
@@ -239,6 +249,27 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
   };
 
   const set = <K extends keyof AlbumDraft>(k: K, v: AlbumDraft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
+
+  // The link name follows the title until it is edited by hand.
+  const setTitle = (title: string) =>
+    setDraft((d) => {
+      if (!d) return d;
+      const follow = !d.slug || d.slug === slugify(d.title) || /^product-\d+$/.test(d.slug);
+      const next = { ...d, title, slug: follow && /[a-z0-9]/i.test(title) ? slugify(title) : d.slug };
+      // A listing that couldn't be read has no guessed category yet: guess it from the typed title.
+      if (!d.rawTitle && guessCategory(title) === 'shoes' && d.category !== 'shoes')
+        Object.assign(next, { category: 'shoes', subCategory: 'Sneakers', weightGrams: 1400 });
+      return next;
+    });
+
+  const addFiles = (files: FileList | null) => {
+    if (!files?.length || !draft) return;
+    const added: Photo[] = [...files]
+      .filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/i.test(f.name))
+      .map((f, i) => ({ key: `file-${Date.now()}-${i}`, file: f, status: 'waiting', include: true }));
+    setPhotos((ps) => [...ps, ...added]);
+    void processPhotos(added, draft.referer, runId.current);
+  };
 
   const chosen = photos.filter((p) => p.include && p.status === 'ready');
   const stillWorking = photos.some((p) => p.status === 'waiting' || p.status === 'loading');
@@ -355,14 +386,14 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
         }}
       >
         <label className={label} htmlFor="link">
-          Yupoo album link
+          Product link
         </label>
         <div className="flex gap-2">
           <input
             id="link"
             className={input}
             inputMode="url"
-            placeholder="https://seller.x.yupoo.com/albums/…"
+            placeholder="Yupoo, Taobao, Weidian or 1688 link"
             value={link}
             onChange={(e) => setLink(e.target.value)}
           />
@@ -393,10 +424,11 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
 
       {draft && (
         <div className="space-y-5">
+          {note && <Notice tone={/didn.t let|no photos/.test(note) ? 'warn' : 'good'}>{note}</Notice>}
           {githubError && session.githubReady && <Notice tone="warn">Couldn’t check existing products on GitHub: {githubError}</Notice>}
           <div>
             <label className={label}>Title</label>
-            <input className={input} value={draft.title} onChange={(e) => set('title', e.target.value)} />
+            <input className={input} value={draft.title} onChange={(e) => setTitle(e.target.value)} />
             {draft.rawTitle && draft.rawTitle !== draft.title && <p className="mt-1 text-xs text-neutral-500">Album title: {draft.rawTitle}</p>}
           </div>
           <div>
@@ -500,6 +532,20 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
               </label>
             </div>
             <p className="mb-3 text-xs text-neutral-500">Tap a photo to leave it out. The first photo is the thumbnail. The originals are kept as QC photos.</p>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.target.value = '';
+              }}
+            />
+            <button type="button" className={`${ghost} mb-3 w-full`} onClick={() => fileInput.current?.click()}>
+              + Add photos from your phone
+            </button>
             <div className="grid grid-cols-3 gap-2">
               {photos.map((p, i) => {
                 const url = useWhite && p.whiteUrl ? p.whiteUrl : p.qcUrl;
