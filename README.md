@@ -79,6 +79,12 @@ Check the title, price, tier and category, and delete any photos you don't want,
 ## 2b. Add a product from your phone (/admin)
 
 Open **`https://makoarchive.pages.dev/admin`**, sign in, paste a Yupoo album link (or a Taobao, Weidian or 1688 link: those sites often block servers, so you may need to type the title and add photos from your phone) and press **Load product**.
+For a Taobao, Weidian or 1688 link, the listing often shows only stock pictures, so the page also searches the seller's
+Yupoo store for albums that mention the same listing and shows them under **Real photos on Yupoo**: tap the right one to use
+its real photos on the green cloth (the pasted link stays as the source link). If only one album matches it is used straight away.
+The stores searched are set by the optional plain variable `YUPOO_STORES` (comma separated, e.g. `woodtableguy888, otherseller`;
+default `woodtableguy888`).
+
 The page reads the album (title, price guess, sizes, Weidian / Taobao link, photos), makes the white-background
 shots on your device, and shows everything as an editable draft. Tap photos to leave them out, ★ to make one the
 cover, then press **Publish**. That saves the photos and the new entry in `src/data/items.ts` to GitHub in one
@@ -92,7 +98,7 @@ It needs two secrets in **Cloudflare → Workers & Pages → makoarchive → Set
 | `ADMIN_PASSWORD` | the password for /admin                                                                |
 | `GITHUB_TOKEN`   | a fine-grained GitHub token, only for this repo, with **Contents: Read and write**     |
 
-Optional plain variables: `GITHUB_BRANCH` (default `main`; set another branch to test without touching the live
+Optional plain variables: `YUPOO_STORES` (see above), `GITHUB_BRANCH` (default `main`; set another branch to test without touching the live
 site) and `GITHUB_REPO` (default `qmako4/makoarchive`). The code is in `src/admin/` and `functions/api/admin/`.
 For local testing put the same names in a `.dev.vars` file (git-ignored) and run
 `npm run build && npx wrangler pages dev dist`.

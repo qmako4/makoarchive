@@ -8,6 +8,7 @@
  * Optional plain variables:
  *   GITHUB_REPO     default qmako4/makoarchive
  *   GITHUB_BRANCH   default main (the branch Cloudflare publishes from)
+ *   YUPOO_STORES    seller Yupoo stores to search for a pasted listing's real photos (default woodtableguy888)
  */
 import { buildEntry, existingSlugs, insertEntry, nextId, type PublishItem } from './yupoo';
 
@@ -16,6 +17,8 @@ export interface AdminEnv {
   GITHUB_TOKEN?: string;
   GITHUB_REPO?: string;
   GITHUB_BRANCH?: string;
+  /** Seller Yupoo stores searched for a pasted Taobao / Weidian / 1688 link, comma separated (default woodtableguy888). */
+  YUPOO_STORES?: string;
 }
 
 export const UA =

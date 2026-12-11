@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORY_IDS, guessCategory, SLUG_RE, TIER_IDS, USD_TO_CNY, slugify, type AlbumDraft, type AlbumPhoto, type PublishItem } from './yupoo';
+import { CATEGORY_IDS, guessCategory, SLUG_RE, TIER_IDS, USD_TO_CNY, slugify, type AlbumDraft, type AlbumPhoto, type PublishItem, type YupooMatch } from './yupoo';
 import { qcJpeg, whiteJpeg } from './whiten';
 
 type Photo = {
@@ -154,6 +154,8 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
   const [slugs, setSlugs] = useState<string[]>([]);
   const [githubError, setGithubError] = useState('');
   const [note, setNote] = useState('');
+  // Yupoo albums found for a pasted Taobao / Weidian / 1688 link, and that link (kept as the source when one is picked).
+  const [matches, setMatches] = useState<{ listing: string; list: YupooMatch[]; picked: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [useWhite, setUseWhite] = useState(true);
@@ -184,16 +186,26 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
     setDone(null);
   };
 
-  const load = async (url: string) => {
+  const load = async (url: string, fromListing?: string) => {
     reset();
+    if (!fromListing) setMatches(null);
     if (!url.trim()) return;
     setLoading(true);
     const run = runId.current;
+    let autoPick = '';
     try {
-      const res = await api<{ draft: AlbumDraft; note?: string; existingSlugs: string[]; githubError: string }>(
-        `/api/admin/album?url=${encodeURIComponent(url.trim())}`,
+      const q = new URLSearchParams({ url: url.trim(), ...(fromListing ? { source: fromListing } : {}) });
+      const res = await api<{ draft: AlbumDraft; note?: string; yupooMatches?: YupooMatch[]; existingSlugs: string[]; githubError: string }>(
+        `/api/admin/album?${q}`,
       );
       if (run !== runId.current) return;
+      if (fromListing) setMatches((m) => (m ? { ...m, picked: url } : m));
+      else if (res.yupooMatches?.length) {
+        setMatches({ listing: url.trim(), list: res.yupooMatches, picked: '' });
+        // Only one album names this listing: use its photos straight away.
+        if (res.yupooMatches.length === 1) autoPick = res.yupooMatches[0].albumUrl;
+      }
+      if (autoPick) return;
       setDraft(res.draft);
       setSlugs(res.existingSlugs);
       setGithubError(res.githubError);
@@ -208,6 +220,7 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
     } finally {
       setLoading(false);
     }
+    if (autoPick) void load(autoPick, url.trim());
   };
 
   const processPhotos = async (list: Photo[], referer: string, run: number) => {
@@ -424,7 +437,43 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
 
       {draft && (
         <div className="space-y-5">
-          {note && <Notice tone={/didn.t let|no photos/.test(note) ? 'warn' : 'good'}>{note}</Notice>}
+          {note && <Notice tone={/didn.t let|no photos|No Yupoo/.test(note) ? 'warn' : 'good'}>{note}</Notice>}
+          {matches && (
+            <div>
+              <label className={label}>Real photos on Yupoo</label>
+              <div className="flex gap-3 overflow-x-auto pb-1">
+                {matches.list.map((m) => (
+                  <button
+                    key={m.albumUrl}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void load(m.albumUrl, matches.listing)}
+                    className={`w-32 shrink-0 overflow-hidden rounded-xl border text-left transition active:scale-[0.98] ${
+                      matches.picked === m.albumUrl ? 'border-ink ring-2 ring-ink dark:border-paper dark:ring-paper' : 'border-line dark:border-line-dark'
+                    }`}
+                  >
+                    <div className="aspect-square bg-neutral-100 dark:bg-neutral-800">
+                      {m.cover && (
+                        <img
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                          alt=""
+                          src={`/api/admin/photo?${new URLSearchParams({ big: m.cover, original: m.cover, ref: m.albumUrl })}`}
+                        />
+                      )}
+                    </div>
+                    <p className="line-clamp-2 px-2 pt-1.5 text-[11px] leading-tight">{m.title}</p>
+                    <p className="px-2 pb-1.5 pt-0.5 text-[10px] text-neutral-500">{m.photoCount ? `${m.photoCount} photos` : m.store}</p>
+                  </button>
+                ))}
+              </div>
+              {matches.picked && (
+                <button type="button" className="mt-1 text-xs text-neutral-500 underline" onClick={() => void load(matches.listing)}>
+                  Back to the listing's own pictures
+                </button>
+              )}
+            </div>
+          )}
           {githubError && session.githubReady && <Notice tone="warn">Couldn’t check existing products on GitHub: {githubError}</Notice>}
           <div>
             <label className={label}>Title</label>

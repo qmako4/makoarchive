@@ -288,3 +288,51 @@ export function validateItem(x: unknown): string | null {
   if (!str(i.albumUrl, 500)) return 'Bad album link';
   return null;
 }
+
+// ---------- find a listing's Yupoo album ----------
+/**
+ * Seller Yupoo stores to search when a Taobao / Weidian / 1688 link is pasted. The listing itself often
+ * only shows stock pictures, while the seller's Yupoo album (which names the same listing in its
+ * description) has the real photos on the green cloth. Accepts "name", "name.x.yupoo.com" or a full URL.
+ */
+export const DEFAULT_YUPOO_STORES = ['woodtableguy888'];
+
+export function yupooStoreName(input: string): string | null {
+  const t = input.trim().toLowerCase();
+  const m = t.match(/^(?:https?:\/\/)?([a-z0-9][a-z0-9-]{1,62})(?:\.x\.yupoo\.com)?\/?(?:[/?#].*)?$/);
+  return m ? m[1] : null;
+}
+
+/** Stores named in a comma or space separated list (the YUPOO_STORES setting), else the default. */
+export function yupooStores(list: string | undefined): string[] {
+  const names = (list ?? '').split(/[\s,]+/).map(yupooStoreName).filter((s): s is string => !!s);
+  return [...new Set(names.length ? names : DEFAULT_YUPOO_STORES)].slice(0, 8);
+}
+
+export interface YupooMatch {
+  albumUrl: string;
+  store: string;
+  title: string;
+  cover: string;
+  photoCount: number;
+}
+
+/** The albums on a Yupoo search results page (search/album?q=...). */
+export function parseSearchResults(html: string, store: string): YupooMatch[] {
+  const out: YupooMatch[] = [];
+  const seen = new Set<string>();
+  for (const block of html.split(/<a\b(?=[^>]*class="album__main")/).slice(1)) {
+    const id = pick(block, /href="\/albums\/(\d+)/);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const cover = pick(block, /<img[^>]*?\ssrc="([^"]+)"/);
+    out.push({
+      albumUrl: `https://${store}.x.yupoo.com/albums/${id}?uid=1`,
+      store,
+      title: decode(pick(block, /class="[^"]*album__title[^"]*"[^>]*>([\s\S]*?)<\/div>/) || pick(block, /title="([^"]*)"/)),
+      cover: /photo\.yupoo\.com/.test(cover) ? abs(cover) : '',
+      photoCount: Number(pick(block, /album__photonumber[^>]*>\s*(\d+)/)) || 0,
+    });
+  }
+  return out;
+}
