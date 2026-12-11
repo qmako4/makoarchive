@@ -347,6 +347,7 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
   const fileInput = useRef<HTMLInputElement>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [useWhite, setUseWhite] = useState(true);
+  const [keepQc, setKeepQc] = useState(true);
   const [sizesText, setSizesText] = useState('');
   const [notesText, setNotesText] = useState('');
   const [publishing, setPublishing] = useState('');
@@ -524,7 +525,7 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
       const out = await api<{ itemPath: string; commitUrl: string; branch: string }>('/api/admin/publish', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ item, photos: uploaded, useWhite }),
+        body: JSON.stringify({ item, photos: uploaded, useWhite, keepQc }),
       });
       setDone({ ...out, title: draft.title });
       setSlugs((s) => [...s, draft.slug]);
@@ -769,12 +770,21 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
               <span className={label}>
                 Photos · {chosen.length} picked{stillWorking ? ` · preparing ${readyCount + 1} of ${photos.length}…` : ''}
               </span>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={useWhite} onChange={(e) => setUseWhite(e.target.checked)} />
-                White backgrounds
-              </label>
+              <div className="flex flex-col items-end gap-1">
+                <label className="flex items-center gap-2 whitespace-nowrap text-sm">
+                  <input type="checkbox" checked={useWhite} onChange={(e) => setUseWhite(e.target.checked)} />
+                  White backgrounds
+                </label>
+                <label className="flex items-center gap-2 whitespace-nowrap text-sm">
+                  <input type="checkbox" checked={keepQc} onChange={(e) => setKeepQc(e.target.checked)} />
+                  Keep as QC pics
+                </label>
+              </div>
             </div>
-            <p className="mb-3 text-xs text-neutral-500">Tap a photo to leave it out. The first photo is the thumbnail. The originals are kept as QC photos.</p>
+            <p className="mb-3 text-xs text-neutral-500">
+              Tap a photo to leave it out. The first photo is the thumbnail.{' '}
+              {keepQc ? 'The originals are also shown as QC photos.' : 'No QC photos: the product page won’t have a QC section.'}
+            </p>
             <input
               ref={fileInput}
               type="file"

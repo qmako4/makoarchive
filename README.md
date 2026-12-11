@@ -86,7 +86,7 @@ The stores searched are set by the optional plain variable `YUPOO_STORES` (comma
 default `woodtableguy888`).
 
 The page reads the album (title, price guess, sizes, Weidian / Taobao link, photos), makes the white-background
-shots on your device, and shows everything as an editable draft. Tap photos to leave them out, ★ to make one the
+shots on your device, and shows everything as an editable draft. Untick **Keep as QC pics** to publish the photos without a QC section. Tap photos to leave them out, ★ to make one the
 cover, then press **Publish**. That saves the photos and the new entry in `src/data/items.ts` to GitHub in one
 commit, and Cloudflare redeploys the site in about 1–2 minutes.
 

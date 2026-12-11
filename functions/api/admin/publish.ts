@@ -1,4 +1,4 @@
-// POST /api/admin/publish  { item, photos: [{ name, qcSha, whiteSha? }], useWhite }
+// POST /api/admin/publish  { item, photos: [{ name, qcSha, whiteSha? }], useWhite, keepQc }
 // Commits the photos and the new catalogue entry to GitHub; Cloudflare then redeploys the site.
 import { fail, GitHubError, json, publishItem, type AdminEnv, type PublishPhoto } from '../../../src/admin/server';
 import { validateItem, type PublishItem } from '../../../src/admin/yupoo';
@@ -7,7 +7,7 @@ const SHA = /^[0-9a-f]{40}$/;
 const NAME = /^\d{2,3}\.jpg$/;
 
 export const onRequestPost: PagesFunction<AdminEnv> = async ({ request, env }) => {
-  const body = (await request.json().catch(() => null)) as { item?: PublishItem; photos?: PublishPhoto[]; useWhite?: boolean } | null;
+  const body = (await request.json().catch(() => null)) as { item?: PublishItem; photos?: PublishPhoto[]; useWhite?: boolean; keepQc?: boolean } | null;
   if (!body) return fail('Bad request');
   const problem = validateItem(body.item);
   if (problem) return fail(problem);
@@ -29,7 +29,7 @@ export const onRequestPost: PagesFunction<AdminEnv> = async ({ request, env }) =
     notes: item.notes.map((s) => s.trim()).filter(Boolean),
   };
   try {
-    const out = await publishItem(env, clean, photos, body.useWhite !== false);
+    const out = await publishItem(env, clean, photos, body.useWhite !== false, body.keepQc !== false);
     return json({ ok: true, ...out, itemPath: `/item/${clean.slug}` });
   } catch (e) {
     return fail(e instanceof Error ? e.message : String(e), e instanceof GitHubError ? (e.status === 409 ? 409 : 502) : 500);
