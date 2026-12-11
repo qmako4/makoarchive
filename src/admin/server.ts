@@ -145,14 +145,21 @@ export interface PublishPhoto {
   whiteSha?: string;
 }
 
-/** One commit: the photos + the new entry in src/data/items.ts. Retries once if main moved meanwhile. */
-export async function publishItem(env: AdminEnv, item: PublishItem, photos: PublishPhoto[], useWhite: boolean) {
+/**
+ * One commit: the photos + the new entry in src/data/items.ts. Retries once if main moved meanwhile.
+ * keepQc false leaves the QC list empty (no QC section on the product page); originals are then only
+ * saved where the gallery needs them (no white copy).
+ */
+export async function publishItem(env: AdminEnv, item: PublishItem, photos: PublishPhoto[], useWhite: boolean, keepQc = true) {
   const branch = branchOf(env);
   const base = `public/products/${item.slug}`;
   const url = (p: string) => `/products/${item.slug}/${p}`;
-  const qcImages = photos.map((p) => url(p.name));
+  const originals = photos.map((p) => url(p.name));
   const gallery = useWhite ? photos.filter((p) => p.whiteSha).map((p) => url(`white/${p.name}`)) : [];
-  const images = gallery.length ? gallery : qcImages;
+  const images = gallery.length ? gallery : originals;
+  const qcImages = keepQc ? originals : [];
+  const used = new Set([...images, ...qcImages]);
+  const savedOriginals = photos.filter((p) => used.has(url(p.name)));
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const ref = await gh<{ object: { sha: string } }>(env, `/git/ref/heads/${branch}`);
@@ -170,7 +177,7 @@ export async function publishItem(env: AdminEnv, item: PublishItem, photos: Publ
         base_tree: commit.tree.sha,
         tree: [
           { path: ITEMS_PATH, mode: '100644', type: 'blob', content: updated },
-          ...photos.map((p) => ({ path: `${base}/${p.name}`, mode: '100644', type: 'blob', sha: p.qcSha })),
+          ...savedOriginals.map((p) => ({ path: `${base}/${p.name}`, mode: '100644', type: 'blob', sha: p.qcSha })),
           ...(useWhite
             ? photos.filter((p) => p.whiteSha).map((p) => ({ path: `${base}/white/${p.name}`, mode: '100644', type: 'blob', sha: p.whiteSha }))
             : []),
