@@ -16,7 +16,7 @@ export interface Agent {
 }
 
 export const AGENTS: Record<AgentId, Agent> = {
-  kakobuy: { id: 'kakobuy', name: 'Kakobuy', color: '#E11D48', referralCode: 'YOUR_KAKO_CODE' },
+  kakobuy: { id: 'kakobuy', name: 'Kakobuy', color: '#E11D48', referralCode: 'tpv2u' },
   allchinabuy: { id: 'allchinabuy', name: 'AllChinaBuy', color: '#2563EB', referralCode: 'YOUR_ACB_CODE' },
   superbuy: { id: 'superbuy', name: 'Superbuy', color: '#0284C7', referralCode: 'YOUR_SUPERBUY_CODE' },
   oopbuy: { id: 'oopbuy', name: 'OopBuy', color: '#EA580C', referralCode: 'YOUR_OOPBUY_CODE' },
