@@ -22,6 +22,7 @@ Open **`src/config/agents.ts`** and replace the placeholder codes:
 | Superbuy    | `YOUR_SUPERBUY_CODE` | `partnercode`        |
 | OopBuy      | `YOUR_OOPBUY_CODE`   | `inviteCode`         |
 | CSSBuy      | `YOUR_CSSBUY_CODE`   | `promotionCode`      |
+| Sugargoo    | `memberId` from your referral link | `memberId` |
 
 Every **Buy on …** button, the **Link Converter** and the **Copy Formatted Haul List** output go through
 `buildAgentUrl(rawUrl, agentId)` in that file. If an agent changes its URL format, edit its entry in
