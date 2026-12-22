@@ -19,7 +19,7 @@ export const AGENTS: Record<AgentId, Agent> = {
   kakobuy: { id: 'kakobuy', name: 'Kakobuy', color: '#E11D48', referralCode: 'tpv2u' },
   allchinabuy: { id: 'allchinabuy', name: 'AllChinaBuy', color: '#2563EB', referralCode: 'YOUR_ACB_CODE' },
   superbuy: { id: 'superbuy', name: 'Superbuy', color: '#0284C7', referralCode: 'Ebb8aD' },
-  oopbuy: { id: 'oopbuy', name: 'OopBuy', color: '#EA580C', referralCode: 'YOUR_OOPBUY_CODE' },
+  oopbuy: { id: 'oopbuy', name: 'OopBuy', color: '#EA580C', referralCode: 'RIW8J0TCB' },
   cssbuy: { id: 'cssbuy', name: 'CSSBuy', color: '#4F46E5', referralCode: 'YOUR_CSSBUY_CODE' },
   cnfans: { id: 'cnfans', name: 'CNFans', color: '#DC2626', referralCode: 'YOUR_CNFANS_CODE' },
 };
