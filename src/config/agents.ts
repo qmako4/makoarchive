@@ -4,7 +4,7 @@
  * 👉 REPLACE THE PLACEHOLDER REFERRAL CODES BELOW WITH YOUR OWN.
  *    Every "Buy on …" button and the Link Converter use these.
  */
-export type AgentId = 'kakobuy' | 'allchinabuy' | 'superbuy' | 'oopbuy' | 'cssbuy' | 'cnfans';
+export type AgentId = 'kakobuy' | 'superbuy' | 'oopbuy' | 'cssbuy';
 
 export interface Agent {
   id: AgentId;
@@ -17,14 +17,12 @@ export interface Agent {
 
 export const AGENTS: Record<AgentId, Agent> = {
   kakobuy: { id: 'kakobuy', name: 'Kakobuy', color: '#E11D48', referralCode: 'tpv2u' },
-  allchinabuy: { id: 'allchinabuy', name: 'AllChinaBuy', color: '#2563EB', referralCode: 'YOUR_ACB_CODE' },
   superbuy: { id: 'superbuy', name: 'Superbuy', color: '#0284C7', referralCode: 'Ebb8aD' },
   oopbuy: { id: 'oopbuy', name: 'OopBuy', color: '#EA580C', referralCode: 'RIW8J0TCB' },
   cssbuy: { id: 'cssbuy', name: 'CSSBuy', color: '#4F46E5', referralCode: '9f7b9d52cff1e908' },
-  cnfans: { id: 'cnfans', name: 'CNFans', color: '#DC2626', referralCode: 'YOUR_CNFANS_CODE' },
 };
 
-export const AGENT_ORDER: AgentId[] = ['kakobuy', 'allchinabuy', 'superbuy', 'oopbuy', 'cssbuy', 'cnfans'];
+export const AGENT_ORDER: AgentId[] = ['kakobuy', 'superbuy', 'oopbuy', 'cssbuy'];
 export const DEFAULT_AGENT: AgentId = 'kakobuy';
 export const AGENT_STORAGE_KEY = 'ma:agent';
 
@@ -137,10 +135,6 @@ const enc = encodeURIComponent;
 const BUILDERS: Record<AgentId, (src: SourceLink, code: string) => string> = {
   kakobuy: (src, code) =>
     `https://www.kakobuy.com/item/details?url=${enc(canonicalSourceUrl(src))}&affcode=${enc(code)}`,
-  allchinabuy: (src, code) =>
-    `https://www.allchinabuy.com/en/page/buy/?nTag=Home-search&from=search-input&_search=url&url=${enc(
-      canonicalSourceUrl(src),
-    )}&partnercode=${enc(code)}`,
   superbuy: (src, code) =>
     `https://www.superbuy.com/en/page/buy/?nTag=Home-search&from=search-input&_search=url&url=${enc(
       canonicalSourceUrl(src),
@@ -151,10 +145,6 @@ const BUILDERS: Record<AgentId, (src: SourceLink, code: string) => string> = {
     const prefix = src.platform === 'weidian' ? 'micro-' : src.platform === '1688' ? '1688-' : '';
     return `https://www.cssbuy.com/item-${prefix}${src.id}.html?promotionCode=${enc(code)}`;
   },
-  cnfans: (src, code) =>
-    `https://cnfans.com/product/?shop_type=${src.platform === '1688' ? 'ali_1688' : src.platform}&id=${src.id}&ref=${enc(
-      code,
-    )}`,
 };
 
 /**
