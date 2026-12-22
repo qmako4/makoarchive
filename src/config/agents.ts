@@ -16,11 +16,11 @@ export interface Agent {
 }
 
 export const AGENTS: Record<AgentId, Agent> = {
-  kakobuy: { id: 'kakobuy', name: 'Kakobuy', color: '#E11D48', referralCode: 'tpv2u' },
-  superbuy: { id: 'superbuy', name: 'Superbuy', color: '#0284C7', referralCode: 'Ebb8aD' },
-  oopbuy: { id: 'oopbuy', name: 'OopBuy', color: '#EA580C', referralCode: 'RIW8J0TCB' },
-  cssbuy: { id: 'cssbuy', name: 'CSSBuy', color: '#4F46E5', referralCode: '9f7b9d52cff1e908' },
-  sugargoo: { id: 'sugargoo', name: 'Sugargoo', color: '#DB2777', referralCode: '341950469880414376' },
+  kakobuy: { id: 'kakobuy', name: 'Kakobuy', color: '#FF5000', referralCode: 'tpv2u' },
+  superbuy: { id: 'superbuy', name: 'Superbuy', color: '#0559FF', referralCode: 'Ebb8aD' },
+  oopbuy: { id: 'oopbuy', name: 'OopBuy', color: '#FF186B', referralCode: 'RIW8J0TCB' },
+  cssbuy: { id: 'cssbuy', name: 'CSSBuy', color: '#4BBE00', referralCode: '9f7b9d52cff1e908' },
+  sugargoo: { id: 'sugargoo', name: 'Sugargoo', color: '#FF7103', referralCode: '341950469880414376' },
 };
 
 export const AGENT_ORDER: AgentId[] = ['kakobuy', 'superbuy', 'oopbuy', 'cssbuy', 'sugargoo'];
