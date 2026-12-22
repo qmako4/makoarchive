@@ -19,11 +19,10 @@ Open **`src/config/agents.ts`** and replace the placeholder codes:
 | Agent       | Placeholder          | Query param used     |
 |-------------|----------------------|----------------------|
 | Kakobuy     | `YOUR_KAKO_CODE`     | `affcode`            |
-| AllChinaBuy | `YOUR_ACB_CODE`      | `partnercode`        |
 | Superbuy    | `YOUR_SUPERBUY_CODE` | `partnercode`        |
 | OopBuy      | `YOUR_OOPBUY_CODE`   | `inviteCode`         |
 | CSSBuy      | `YOUR_CSSBUY_CODE`   | `promotionCode`      |
-| CNFans      | `YOUR_CNFANS_CODE`   | `ref`                |
+| Sugargoo    | `memberId` from your referral link | `memberId` |
 
 Every **Buy on …** button, the **Link Converter** and the **Copy Formatted Haul List** output go through
 `buildAgentUrl(rawUrl, agentId)` in that file. If an agent changes its URL format, edit its entry in

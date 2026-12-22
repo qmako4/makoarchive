@@ -4,7 +4,7 @@
  * 👉 REPLACE THE PLACEHOLDER REFERRAL CODES BELOW WITH YOUR OWN.
  *    Every "Buy on …" button and the Link Converter use these.
  */
-export type AgentId = 'kakobuy' | 'allchinabuy' | 'superbuy' | 'oopbuy' | 'cssbuy' | 'cnfans';
+export type AgentId = 'kakobuy' | 'superbuy' | 'oopbuy' | 'cssbuy' | 'sugargoo';
 
 export interface Agent {
   id: AgentId;
@@ -16,15 +16,14 @@ export interface Agent {
 }
 
 export const AGENTS: Record<AgentId, Agent> = {
-  kakobuy: { id: 'kakobuy', name: 'Kakobuy', color: '#E11D48', referralCode: 'YOUR_KAKO_CODE' },
-  allchinabuy: { id: 'allchinabuy', name: 'AllChinaBuy', color: '#2563EB', referralCode: 'YOUR_ACB_CODE' },
-  superbuy: { id: 'superbuy', name: 'Superbuy', color: '#0284C7', referralCode: 'YOUR_SUPERBUY_CODE' },
-  oopbuy: { id: 'oopbuy', name: 'OopBuy', color: '#EA580C', referralCode: 'YOUR_OOPBUY_CODE' },
-  cssbuy: { id: 'cssbuy', name: 'CSSBuy', color: '#4F46E5', referralCode: 'YOUR_CSSBUY_CODE' },
-  cnfans: { id: 'cnfans', name: 'CNFans', color: '#DC2626', referralCode: 'YOUR_CNFANS_CODE' },
+  kakobuy: { id: 'kakobuy', name: 'Kakobuy', color: '#E11D48', referralCode: 'tpv2u' },
+  superbuy: { id: 'superbuy', name: 'Superbuy', color: '#0284C7', referralCode: 'Ebb8aD' },
+  oopbuy: { id: 'oopbuy', name: 'OopBuy', color: '#EA580C', referralCode: 'RIW8J0TCB' },
+  cssbuy: { id: 'cssbuy', name: 'CSSBuy', color: '#4F46E5', referralCode: '9f7b9d52cff1e908' },
+  sugargoo: { id: 'sugargoo', name: 'Sugargoo', color: '#DB2777', referralCode: '341950469880414376' },
 };
 
-export const AGENT_ORDER: AgentId[] = ['kakobuy', 'allchinabuy', 'superbuy', 'oopbuy', 'cssbuy', 'cnfans'];
+export const AGENT_ORDER: AgentId[] = ['kakobuy', 'superbuy', 'oopbuy', 'cssbuy', 'sugargoo'];
 export const DEFAULT_AGENT: AgentId = 'kakobuy';
 export const AGENT_STORAGE_KEY = 'ma:agent';
 
@@ -74,13 +73,16 @@ function normalisePlatform(v: string | null): Platform | null {
 
 /**
  * Extracts the underlying marketplace item from a raw Taobao / Weidian / 1688 link
- * OR from an existing agent link (Kakobuy, ACB, Superbuy, OopBuy, CSSBuy, CNFans…).
+ * OR from an existing agent link (Kakobuy, Superbuy, OopBuy, CSSBuy, Sugargoo, ACB, CNFans…).
  */
 export function parseSourceLink(raw: string, depth = 0): SourceLink | null {
   const url = safeUrl(raw);
   if (!url || depth > 3) return null;
   const host = url.hostname.toLowerCase();
-  const p = url.searchParams;
+  const p = new URLSearchParams(url.search);
+  // Hash-routed agents (e.g. Sugargoo: /#/home/productDetail?productLink=…) keep their query after the #
+  const hashQuery = url.hash.indexOf('?');
+  if (hashQuery >= 0) new URLSearchParams(url.hash.slice(hashQuery + 1)).forEach((v, k) => p.append(k, v));
 
   // Raw marketplaces
   if (host.includes('weidian.com')) {
@@ -97,7 +99,7 @@ export function parseSourceLink(raw: string, depth = 0): SourceLink | null {
   }
 
   // Agent links that wrap the original URL in a query param
-  const nested = p.get('url') ?? p.get('productUrl') ?? p.get('link');
+  const nested = p.get('url') ?? p.get('productUrl') ?? p.get('productLink') ?? p.get('link');
   if (nested) {
     const inner = parseSourceLink(decodeURIComponent(nested), depth + 1);
     if (inner) return inner;
@@ -137,10 +139,6 @@ const enc = encodeURIComponent;
 const BUILDERS: Record<AgentId, (src: SourceLink, code: string) => string> = {
   kakobuy: (src, code) =>
     `https://www.kakobuy.com/item/details?url=${enc(canonicalSourceUrl(src))}&affcode=${enc(code)}`,
-  allchinabuy: (src, code) =>
-    `https://www.allchinabuy.com/en/page/buy/?nTag=Home-search&from=search-input&_search=url&url=${enc(
-      canonicalSourceUrl(src),
-    )}&partnercode=${enc(code)}`,
   superbuy: (src, code) =>
     `https://www.superbuy.com/en/page/buy/?nTag=Home-search&from=search-input&_search=url&url=${enc(
       canonicalSourceUrl(src),
@@ -151,10 +149,8 @@ const BUILDERS: Record<AgentId, (src: SourceLink, code: string) => string> = {
     const prefix = src.platform === 'weidian' ? 'micro-' : src.platform === '1688' ? '1688-' : '';
     return `https://www.cssbuy.com/item-${prefix}${src.id}.html?promotionCode=${enc(code)}`;
   },
-  cnfans: (src, code) =>
-    `https://cnfans.com/product/?shop_type=${src.platform === '1688' ? 'ali_1688' : src.platform}&id=${src.id}&ref=${enc(
-      code,
-    )}`,
+  sugargoo: (src, code) =>
+    `https://www.sugargoo.com/#/home/productDetail?productLink=${enc(canonicalSourceUrl(src))}&memberId=${enc(code)}`,
 };
 
 /**
