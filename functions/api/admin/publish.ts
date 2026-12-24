@@ -15,11 +15,20 @@ export const onRequestPost: PagesFunction<AdminEnv> = async ({ request, env }) =
   if (!Array.isArray(photos) || !photos.length || photos.length > 40) return fail('Pick at least one photo');
   const names = new Set<string>();
   for (const p of photos) {
-    if (!p || !NAME.test(p.name) || !SHA.test(p.qcSha) || (p.whiteSha !== undefined && !SHA.test(p.whiteSha)) || names.has(p.name))
+    if (
+      !p ||
+      !NAME.test(p.name) ||
+      !SHA.test(p.qcSha) ||
+      (p.whiteSha !== undefined && !SHA.test(p.whiteSha)) ||
+      (p.variantOnly !== undefined && typeof p.variantOnly !== 'boolean') ||
+      names.has(p.name)
+    )
       return fail('Bad photo list');
     names.add(p.name);
   }
+  if (!photos.some((p) => !p.variantOnly)) return fail('Pick at least one photo');
   const item = body.item!;
+  if (item.variants?.some((v) => v.photo && !names.has(v.photo))) return fail('A variant points at a missing photo');
   const clean: PublishItem = {
     ...item,
     title: item.title.trim(),
@@ -27,6 +36,7 @@ export const onRequestPost: PagesFunction<AdminEnv> = async ({ request, env }) =
     sourceUrl: item.sourceUrl.trim(),
     sizes: item.sizes.map((s) => s.trim()).filter(Boolean),
     notes: item.notes.map((s) => s.trim()).filter(Boolean),
+    variants: (item.variants ?? []).map((v) => ({ name: v.name.trim(), photo: v.photo })).filter((v) => v.name),
   };
   try {
     const out = await publishItem(env, clean, photos, body.useWhite !== false, body.keepQc !== false);

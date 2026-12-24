@@ -13,7 +13,11 @@ type Photo = {
   qcUrl?: string;
   whiteUrl?: string;
   include: boolean;
+  /** 'swatch': a variant's own picture from the listing, kept out of the gallery. */
+  role?: 'gallery' | 'swatch';
 };
+
+type VariantRow = { id: string; name: string; photoKey?: string };
 
 type Session = { repo: string; branch: string; githubReady: boolean };
 
@@ -350,6 +354,8 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
   const [keepQc, setKeepQc] = useState(true);
   const [sizesText, setSizesText] = useState('');
   const [notesText, setNotesText] = useState('');
+  const [variants, setVariants] = useState<VariantRow[]>([]);
+  const [variantNote, setVariantNote] = useState('');
   const [publishing, setPublishing] = useState('');
   const [done, setDone] = useState<{ itemPath: string; commitUrl: string; title: string; branch: string } | null>(null);
   const runId = useRef(0);
@@ -372,6 +378,8 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
     setPhotos([]);
     setError('');
     setNote('');
+    setVariants([]);
+    setVariantNote('');
     setDone(null);
   };
 
@@ -384,7 +392,7 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
     let autoPick = '';
     try {
       const q = new URLSearchParams({ url: url.trim(), ...(fromListing ? { source: fromListing } : {}) });
-      const res = await api<{ draft: AlbumDraft; note?: string; yupooMatches?: YupooMatch[]; existingSlugs: string[]; githubError: string }>(
+      const res = await api<{ draft: AlbumDraft; note?: string; variantNote?: string; yupooMatches?: YupooMatch[]; existingSlugs: string[]; githubError: string }>(
         `/api/admin/album?${q}`,
       );
       if (run !== runId.current) return;
@@ -402,6 +410,17 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
       setSizesText(res.draft.sizes.join(', '));
       setNotesText(res.draft.notes.join('\n'));
       const list: Photo[] = res.draft.photos.map((p, i) => ({ key: `${i}-${p.id}`, src: p, status: 'waiting', include: true }));
+      // Variants: reuse an album photo when the listing's picture is the same file, else keep its picture as a swatch.
+      const rows: VariantRow[] = (res.draft.variants ?? []).map((v, i) => {
+        if (!v.image) return { id: `v${i}`, name: v.name };
+        const same = list.find((p) => p.src && (p.src.original === v.image || p.src.big === v.image));
+        if (same) return { id: `v${i}`, name: v.name, photoKey: same.key };
+        const key = `swatch-${i}`;
+        list.push({ key, src: { id: key, original: v.image, big: v.image }, status: 'waiting', include: true, role: 'swatch' });
+        return { id: `v${i}`, name: v.name, photoKey: key };
+      });
+      setVariants(rows);
+      setVariantNote(res.variantNote ?? '');
       setPhotos(list);
       void processPhotos(list, res.draft.referer, run);
     } catch (e) {
@@ -475,7 +494,9 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
     void processPhotos(added, draft.referer, runId.current);
   };
 
-  const chosen = photos.filter((p) => p.include && p.status === 'ready');
+  const gallery = photos.filter((p) => p.role !== 'swatch');
+  const chosen = gallery.filter((p) => p.include && p.status === 'ready');
+  const photoUrl = (p?: Photo) => (p ? (useWhite && p.whiteUrl ? p.whiteUrl : p.qcUrl) : undefined);
   const stillWorking = photos.some((p) => p.status === 'waiting' || p.status === 'loading');
   const slugTaken = !!draft && slugs.includes(draft.slug);
   const slugBad = !!draft && !SLUG_RE.test(draft.slug);
@@ -497,16 +518,22 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
     if (!draft || blockers.length) return;
     setError('');
     try {
-      const uploaded: { name: string; qcSha: string; whiteSha?: string }[] = [];
+      const uploaded: { name: string; qcSha: string; whiteSha?: string; variantOnly?: boolean }[] = [];
       const upload = async (blob: Blob) =>
         (await api<{ sha: string }>('/api/admin/blob', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob })).sha;
-      for (let i = 0; i < chosen.length; i++) {
-        setPublishing(`Uploading photo ${i + 1} of ${chosen.length}…`);
-        const p = chosen[i];
+      // Gallery photos first, then the swatch pictures that a variant uses.
+      const usedKeys = new Set(variants.filter((v) => v.name.trim()).map((v) => v.photoKey));
+      const swatches = photos.filter((p) => p.role === 'swatch' && p.status === 'ready' && usedKeys.has(p.key));
+      const toSend = [...chosen, ...swatches];
+      const nameOf = new Map<string, string>();
+      for (let i = 0; i < toSend.length; i++) {
+        setPublishing(`Uploading photo ${i + 1} of ${toSend.length}…`);
+        const p = toSend[i];
         const name = `${String(i + 1).padStart(2, '0')}.jpg`;
         const qcSha = await upload(p.qc!);
         const whiteSha = useWhite && p.white ? await upload(p.white) : undefined;
-        uploaded.push({ name, qcSha, whiteSha });
+        uploaded.push({ name, qcSha, whiteSha, ...(p.role === 'swatch' ? { variantOnly: true } : {}) });
+        nameOf.set(p.key, name);
       }
       setPublishing('Saving the product…');
       const item: PublishItem = {
@@ -521,6 +548,9 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
         sizes: sizesText.split(/[,\n]/).map((s) => s.trim()).filter(Boolean),
         sourceUrl: draft.sourceUrl,
         notes: notesText.split('\n').map((s) => s.trim()).filter(Boolean),
+        variants: variants
+          .filter((v) => v.name.trim())
+          .map((v) => ({ name: v.name.trim(), ...(v.photoKey && nameOf.get(v.photoKey) ? { photo: nameOf.get(v.photoKey) } : {}) })),
       };
       const out = await api<{ itemPath: string; commitUrl: string; branch: string }>('/api/admin/publish', {
         method: 'POST',
@@ -766,6 +796,66 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
           </div>
 
           <div>
+            <span className={label}>Colours / variants · {variants.filter((v) => v.name.trim()).length || 'none'}</span>
+            {variantNote && <p className="mb-2 text-xs text-neutral-500">{variantNote}</p>}
+            <p className="mb-3 text-xs text-neutral-500">
+              Each one becomes a swatch on the product page. Pick the photo that shows it. Leave this empty for a product with one colour.
+            </p>
+            <div className="space-y-3">
+              {variants.map((v) => {
+                const own = photos.find((p) => p.key === v.photoKey);
+                const options = [...(own?.role === 'swatch' && own.status === 'ready' ? [own] : []), ...gallery.filter((p) => p.status === 'ready' && p.include)];
+                return (
+                  <div key={v.id} className="rounded-xl border border-line p-2.5 dark:border-line-dark">
+                    <div className="flex items-center gap-2">
+                      <span className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-studio dark:bg-studio-dark">
+                        {photoUrl(own) && <img src={photoUrl(own)} alt="" className="h-full w-full object-cover" />}
+                      </span>
+                      <input
+                        className={input}
+                        placeholder="Colour name, e.g. Black / White"
+                        value={v.name}
+                        onChange={(e) => setVariants((vs) => vs.map((x) => (x.id === v.id ? { ...x, name: e.target.value } : x)))}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Remove"
+                        className="shrink-0 px-2 text-lg text-neutral-500"
+                        onClick={() => setVariants((vs) => vs.filter((x) => x.id !== v.id))}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    {options.length > 0 && (
+                      <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto">
+                        {options.map((p) => (
+                          <button
+                            key={p.key}
+                            type="button"
+                            onClick={() => setVariants((vs) => vs.map((x) => (x.id === v.id ? { ...x, photoKey: p.key } : x)))}
+                            className={`h-11 w-11 shrink-0 overflow-hidden rounded-md border-2 ${
+                              p.key === v.photoKey ? 'border-ink dark:border-paper' : 'border-transparent opacity-60'
+                            }`}
+                          >
+                            <img src={photoUrl(p)} alt="" className="h-full w-full object-cover" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className={`${ghost} mt-3 w-full`}
+              onClick={() => setVariants((vs) => [...vs, { id: `v-${Date.now()}`, name: '', photoKey: chosen[0]?.key }])}
+            >
+              + Add a colour / variant
+            </button>
+          </div>
+
+          <div>
             <div className="mb-2 flex items-center justify-between gap-3">
               <span className={label}>
                 Photos · {chosen.length} picked{stillWorking ? ` · preparing ${readyCount + 1} of ${photos.length}…` : ''}
@@ -800,8 +890,8 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
               + Add photos from your phone
             </button>
             <div className="grid grid-cols-3 gap-2">
-              {photos.map((p, i) => {
-                const url = useWhite && p.whiteUrl ? p.whiteUrl : p.qcUrl;
+              {gallery.map((p, i) => {
+                const url = photoUrl(p);
                 return (
                   <div key={p.key} className="relative">
                     <button
