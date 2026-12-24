@@ -11,5 +11,5 @@
     "strict": true,
     "skipLibCheck": true
   },
-  "include": ["./**/*.ts", "../src/admin/server.ts", "../src/admin/yupoo.ts", "../src/admin/marketplace.ts"]
+  "include": ["./**/*.ts", "../src/admin/server.ts", "../src/admin/yupoo.ts", "../src/admin/marketplace.ts", "../src/admin/variants.ts"]
 }

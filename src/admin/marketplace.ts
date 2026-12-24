@@ -5,6 +5,7 @@
  * in when the page gives them. Otherwise the admin types them and adds photos from the phone.
  */
 import { categoryDefaults, decode, guessCategory, slugify, type AlbumDraft, type AlbumPhoto } from './yupoo';
+import { skusFromPage } from './variants';
 
 export type Market = 'taobao' | 'weidian' | '1688';
 
@@ -82,7 +83,15 @@ export function parseMarketPage(html: string) {
     imgs.add(src);
     if (imgs.size >= 20) break;
   }
-  return { blocked: blocked && !title, title: blocked ? '' : title, priceCny: priceStr ? Math.round(Number(priceStr)) : 0, images: [...imgs] };
+  const skus = blocked ? { variants: [], sizes: [] } : skusFromPage(html);
+  return {
+    blocked: blocked && !title,
+    title: blocked ? '' : title,
+    priceCny: priceStr ? Math.round(Number(priceStr)) : 0,
+    images: [...imgs],
+    variants: skus.variants,
+    sizes: skus.sizes,
+  };
 }
 
 export function draftFromMarket(link: { market: Market; url: string }, page: ReturnType<typeof parseMarketPage> | null): AlbumDraft {
@@ -102,9 +111,10 @@ export function draftFromMarket(link: { market: Market; url: string }, page: Ret
     tier: 'STANDARD',
     priceCny: page?.priceCny ?? 0,
     weightGrams: defaults.weightGrams,
-    sizes: defaults.sizes,
+    sizes: page?.sizes.length ? page.sizes : defaults.sizes,
     sourceUrl: link.url,
     notes: [],
     photos,
+    variants: page?.variants ?? [],
   };
 }

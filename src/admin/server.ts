@@ -180,6 +180,8 @@ export interface PublishPhoto {
   name: string; // 01.jpg
   qcSha: string;
   whiteSha?: string;
+  /** Only used as a variant's swatch picture, not in the gallery or the QC photos. */
+  variantOnly?: boolean;
 }
 
 /**
@@ -191,11 +193,19 @@ export async function publishItem(env: AdminEnv, item: PublishItem, photos: Publ
   const branch = branchOf(env);
   const base = `public/products/${item.slug}`;
   const url = (p: string) => `/products/${item.slug}/${p}`;
-  const originals = photos.map((p) => url(p.name));
-  const gallery = useWhite ? photos.filter((p) => p.whiteSha).map((p) => url(`white/${p.name}`)) : [];
+  const galleryPhotos = photos.filter((p) => !p.variantOnly);
+  const originals = galleryPhotos.map((p) => url(p.name));
+  const gallery = useWhite ? galleryPhotos.filter((p) => p.whiteSha).map((p) => url(`white/${p.name}`)) : [];
   const images = gallery.length ? gallery : originals;
   const qcImages = keepQc ? originals : [];
-  const used = new Set([...images, ...qcImages]);
+  // Each variant's picture: the gallery version of its photo (white when there is one).
+  const byName = new Map(photos.map((p) => [p.name, p]));
+  const variantImages = (item.variants ?? []).map((v) => {
+    const p = v.photo ? byName.get(v.photo) : undefined;
+    if (!p) return '';
+    return useWhite && p.whiteSha ? url(`white/${p.name}`) : url(p.name);
+  });
+  const used = new Set([...images, ...qcImages, ...variantImages.filter(Boolean)]);
   const savedOriginals = photos.filter((p) => used.has(url(p.name)));
 
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -206,7 +216,7 @@ export async function publishItem(env: AdminEnv, item: PublishItem, photos: Publ
     if (existingSlugs(src).includes(item.slug))
       throw new GitHubError(`A product called "${item.slug}" already exists. Change the link name and try again.`, 409);
     const id = nextId(src);
-    const updated = insertEntry(src, buildEntry(item, id, images, qcImages));
+    const updated = insertEntry(src, buildEntry(item, id, images, qcImages, variantImages));
 
     const tree = await gh<{ sha: string }>(env, '/git/trees', {
       method: 'POST',

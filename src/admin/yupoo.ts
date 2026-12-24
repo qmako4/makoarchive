@@ -5,6 +5,7 @@
  */
 
 import { CATEGORY_IDS, categoryDefaults, guessCategory, type CategoryId } from '../config/categories';
+import { variantsFromText, type DraftVariant } from './variants';
 
 export { CATEGORY_IDS, categoryDefaults, guessCategory };
 export const TIER_IDS = ['BUDGET', 'STANDARD', 'TOP'] as const;
@@ -35,6 +36,8 @@ export interface AlbumDraft {
   sourceUrl: string;
   notes: string[];
   photos: AlbumPhoto[];
+  /** Colourways / styles found for this product (may be empty). */
+  variants?: DraftVariant[];
 }
 
 /** What the admin page sends to /api/admin/publish. */
@@ -50,6 +53,13 @@ export interface PublishItem {
   sizes: string[];
   sourceUrl: string;
   notes: string[];
+  /** Colourways / styles; photo is the file name (01.jpg) of one of the published photos. */
+  variants?: PublishVariant[];
+}
+
+export interface PublishVariant {
+  name: string;
+  photo?: string;
 }
 
 // ---------- helpers ----------
@@ -215,6 +225,7 @@ export function draftFromAlbum(html: string, albumUrl: URL): AlbumDraft {
     sourceUrl: findSourceUrl(`${album.description}\n${hrefs}`),
     notes: sizeLine ? [sizeLine.trim()] : [],
     photos: album.photos,
+    variants: variantsFromText(album.description),
   };
 }
 
@@ -228,8 +239,13 @@ export function nextId(itemsSrc: string) {
   return `ma-${String((ids.length ? Math.max(...ids) : 0) + 1).padStart(3, '0')}`;
 }
 
-export function buildEntry(item: PublishItem, id: string, images: string[], qcImages: string[]) {
+/** variantImages: the image URL for each of item.variants (same order), '' when it has none. */
+export function buildEntry(item: PublishItem, id: string, images: string[], qcImages: string[], variantImages: string[] = []) {
   const thumb = images[0] ?? qcImages[0] ?? '';
+  const variants = (item.variants ?? []).filter((v) => v.name.trim());
+  const variantsSrc = variants.length
+    ? `[\n${variants.map((v, i) => `      { name: ${q(v.name.trim())}, image: ${q(variantImages[i] || thumb)} },`).join('\n')}\n    ]`
+    : `[{ name: 'Default', image: ${q(thumb)} }]`;
   return `  // Added from the admin page: ${item.albumUrl.replace(/\r?\n/g, ' ')}
   {
     id: ${q(id)},
@@ -243,7 +259,7 @@ export function buildEntry(item: PublishItem, id: string, images: string[], qcIm
     images: [
 ${images.map((s) => `      ${q(s)},`).join('\n')}
     ],
-    variants: [{ name: 'Default', image: ${q(thumb)} }],
+    variants: ${variantsSrc},
     sizes: [${item.sizes.map(q).join(', ')}],
     qcImages: [
 ${qcImages.map((s) => `      ${q(s)},`).join('\n')}
@@ -344,6 +360,12 @@ export function validateItem(x: unknown): string | null {
   if (!Array.isArray(i.notes) || i.notes.length > 20 || !i.notes.every((s) => str(s, 500))) return 'Bad notes';
   if (!str(i.sourceUrl, 500) || (i.sourceUrl && !/^https?:\/\//.test(i.sourceUrl))) return 'The source link must start with https://';
   if (!str(i.albumUrl, 500)) return 'Bad album link';
+  if (i.variants !== undefined) {
+    if (!Array.isArray(i.variants) || i.variants.length > 40) return 'Too many variants';
+    for (const v of i.variants)
+      if (!v || !str(v.name, 80) || (v.photo !== undefined && !(typeof v.photo === 'string' && /^\d{2,3}\.jpg$/.test(v.photo))))
+        return 'Bad variant';
+  }
   return null;
 }
 

@@ -4,7 +4,8 @@
 // Optional &source=<listing link>: keep that link as the product's source (used when one of those albums is picked).
 import { fail, json, listSlugs, UA, type AdminEnv } from '../../../src/admin/server';
 import { draftFromAlbum, normaliseAlbumUrl, parseSearchResults, yupooStores, type AlbumDraft, type YupooMatch } from '../../../src/admin/yupoo';
-import { draftFromMarket, normaliseMarketUrl, parseMarketPage, shortLinkIn } from '../../../src/admin/marketplace';
+import { draftFromMarket, normaliseMarketUrl, parseMarketPage, shortLinkIn, type Market } from '../../../src/admin/marketplace';
+import { skusFromPage, skusFromWeidian, weidianSkuUrl, type DraftVariant } from '../../../src/admin/variants';
 
 const MOBILE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
@@ -26,6 +27,28 @@ async function findYupooAlbums(stores: string[], id: string): Promise<YupooMatch
   );
   return found.flat().slice(0, 40);
 }
+
+/** Colourways and sizes of a listing. Weidian has a public SKU endpoint; Taobao / 1688 only when their page is readable. */
+async function listingSkus(listing: { market: Market; id: string; url: string }): Promise<{ variants: DraftVariant[]; sizes: string[] } | null> {
+  try {
+    if (listing.market === 'weidian') {
+      const res = await fetch(weidianSkuUrl(listing.id), {
+        headers: { 'user-agent': MOBILE_UA, referer: 'https://weidian.com/', accept: 'application/json' },
+        signal: AbortSignal.timeout(8000),
+      });
+      return res.ok ? skusFromWeidian(await res.json()) : null;
+    }
+    const res = await fetch(listing.url, {
+      headers: { 'user-agent': MOBILE_UA, 'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8' },
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok ? skusFromPage(await res.text()) : null;
+  } catch {
+    return null;
+  }
+}
+
+const MARKET_NAME: Record<Market, string> = { taobao: 'Taobao', weidian: 'Weidian', '1688': '1688' };
 
 export const onRequestGet: PagesFunction<AdminEnv> = async ({ request, env }) => {
   const params = new URL(request.url).searchParams;
@@ -85,6 +108,26 @@ export const onRequestGet: PagesFunction<AdminEnv> = async ({ request, env }) =>
     return fail('Paste a Yupoo album link, or a Taobao, Weidian or 1688 product link.');
   }
 
+  // Colourways: from the listing's options when it can be read (for a Yupoo album: its Weidian / Taobao source link).
+  let variantNote = '';
+  const listing = normaliseMarketUrl(draft.sourceUrl);
+  if (listing) {
+    const fromPage = market && listing.id === market.id && draft.variants?.length ? { variants: draft.variants, sizes: [] } : null;
+    const skus = fromPage ?? (await listingSkus(listing));
+    const name = MARKET_NAME[listing.market];
+    if (skus?.variants.length) {
+      draft.variants = skus.variants;
+      variantNote = `Found ${skus.variants.length} colour/style option${skus.variants.length === 1 ? '' : 's'} on ${name}.`;
+    } else if (skus) variantNote = `${name} lists no colour or style options for this product.`;
+    else
+      variantNote =
+        listing.market === 'weidian'
+          ? 'Weidian didn’t send its colour options this time. Add them by hand below if the product has more than one.'
+          : `${name} doesn’t let the server read its colour options, so add them by hand below if the product has more than one.`;
+    if (skus?.sizes.length) draft.sizes = skus.sizes;
+  }
+  if (!variantNote && draft.variants?.length) variantNote = 'Colour names taken from the album description: pick a photo for each.';
+
   let slugs: string[] = [];
   let githubError = '';
   try {
@@ -92,5 +135,5 @@ export const onRequestGet: PagesFunction<AdminEnv> = async ({ request, env }) =>
   } catch (e) {
     githubError = e instanceof Error ? e.message : String(e);
   }
-  return json({ draft, note, yupooMatches, existingSlugs: slugs, githubError });
+  return json({ draft, note, variantNote, yupooMatches, existingSlugs: slugs, githubError });
 };
