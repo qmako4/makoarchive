@@ -336,6 +336,19 @@ export function applyCategoryChanges(itemsSrc: string, changes: CategoryChange[]
   return src;
 }
 
+/** Takes one product out of the ITEMS list, with the comment lines above it. Throws if it isn't there. */
+export function removeEntry(itemsSrc: string, slug: string) {
+  const block = entryBlocks(itemsSrc).find((b) => field(b.text, 'slug') === slug);
+  if (!block) throw new Error(`Couldn't find "${slug}" in the catalogue. Reload and try again.`);
+  let start = block.start + 1; // keep the newline before the entry
+  // Also drop the comment lines right above it ("// Imported from …").
+  for (let c = itemsSrc.slice(0, start).match(/\n  \/\/[^\n]*\n$/); c; c = itemsSrc.slice(0, start).match(/\n  \/\/[^\n]*\n$/))
+    start -= c[0].length - 1;
+  const out = itemsSrc.slice(0, start) + itemsSrc.slice(block.end);
+  if (existingSlugs(out).includes(slug)) throw new Error(`Couldn't remove "${slug}".`);
+  return out;
+}
+
 /** Inserts an entry at the end of the ITEMS list. Throws if the file layout is unexpected. */
 export function insertEntry(itemsSrc: string, entry: string) {
   const marker = /\n\];\s*\n\s*export const getItemBySlug/;

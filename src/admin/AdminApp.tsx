@@ -42,7 +42,7 @@ const ghost = `${btn} border border-line dark:border-line-dark`;
 export default function AdminApp() {
   const [session, setSession] = useState<Session | null | 'checking'>('checking');
   const [setupError, setSetupError] = useState('');
-  const [tab, setTab] = useState<'add' | 'categories'>('add');
+  const [tab, setTab] = useState<'add' | 'categories' | 'products'>('add');
 
   const check = useCallback(async () => {
     try {
@@ -71,7 +71,7 @@ export default function AdminApp() {
           <a href="/" className="font-serif text-2xl">
             MakoArchive
           </a>
-          <p className="text-xs text-neutral-500">{tab === 'add' ? 'Add a product from a link' : 'Put products in categories'}</p>
+          <p className="text-xs text-neutral-500">{tab === 'add' ? 'Add a product from a link' : tab === 'categories' ? 'Put products in categories' : 'See and remove products'}</p>
         </div>
         {session && session !== 'checking' && (
           <button
@@ -94,6 +94,7 @@ export default function AdminApp() {
               [
                 ['add', 'Add a product'],
                 ['categories', 'Categories'],
+                ['products', 'Products'],
               ] as const
             ).map(([id, name]) => (
               <button
@@ -114,6 +115,7 @@ export default function AdminApp() {
             <Creator session={session} onSignedOut={() => setSession(null)} />
           </div>
           {tab === 'categories' && <Categories session={session} onSignedOut={() => setSession(null)} />}
+          {tab === 'products' && <Products session={session} onSignedOut={() => setSession(null)} />}
         </>
       ) : setupError ? (
         <Notice tone="bad">
@@ -288,6 +290,124 @@ function Categories({ session, onSignedOut }: { session: Session; onSignedOut: (
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+function Products({ session, onSignedOut }: { session: Session; onSignedOut: () => void }) {
+  const [products, setProducts] = useState<ListedProduct[] | null>(null);
+  const [search, setSearch] = useState('');
+  const [asking, setAsking] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [removed, setRemoved] = useState<{ title: string; commitUrl: string } | null>(null);
+
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      setProducts((await api<{ products: ListedProduct[] }>('/api/admin/categories')).products);
+    } catch (e) {
+      if ((e as { status?: number }).status === 401) onSignedOut();
+      setError((e as Error).message);
+    }
+  }, [onSignedOut]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const remove = async (p: ListedProduct) => {
+    setRemoving(p.slug);
+    setError('');
+    setRemoved(null);
+    try {
+      const out = await api<{ commitUrl: string }>('/api/admin/remove', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ slug: p.slug }),
+      });
+      setProducts((ps) => ps?.filter((x) => x.slug !== p.slug) ?? ps);
+      setRemoved({ title: p.title, commitUrl: out.commitUrl });
+    } catch (e) {
+      if ((e as { status?: number }).status === 401) onSignedOut();
+      setError((e as Error).message);
+    } finally {
+      setRemoving(null);
+      setAsking(null);
+    }
+  };
+
+  if (!products) return error ? <Notice tone="bad">{error}</Notice> : <p className="text-sm text-neutral-500">Loading products…</p>;
+
+  const term = search.trim().toLowerCase();
+  const shown = [...products].reverse().filter((p) => !term || p.title.toLowerCase().includes(term) || p.slug.includes(term));
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-neutral-500">
+        Every product on the site, newest first. Remove takes it off the shop and deletes its photos. The shop updates a minute or two
+        later.
+      </p>
+      {!session.githubReady && <Notice tone="warn">GITHUB_TOKEN is not set in Cloudflare yet, so products can’t be removed.</Notice>}
+      {removed && (
+        <Notice tone="good">
+          Removed “{removed.title}”.{' '}
+          <a href={removed.commitUrl} target="_blank" rel="noreferrer" className="underline">
+            See the change
+          </a>
+          . It disappears from the shop once Cloudflare has redeployed.
+        </Notice>
+      )}
+      {error && <Notice tone="bad">{error}</Notice>}
+      <input className={input} placeholder={`Search ${products.length} products`} value={search} onChange={(e) => setSearch(e.target.value)} />
+      {shown.length === 0 && <p className="text-sm text-neutral-500">No products found.</p>}
+      <ul className="divide-y divide-line dark:divide-line-dark">
+        {shown.map((p) => (
+          <li key={p.slug} className="flex items-center gap-3 py-3">
+            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-studio dark:bg-studio-dark">
+              {p.thumb && <img src={p.thumb} alt="" loading="lazy" className="h-full w-full object-cover" />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <a href={`/item/${p.slug}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold">
+                {p.title}
+              </a>
+              <p className="truncate text-xs text-neutral-500">
+                {categoryLabel(p.category)}
+                {p.subCategory ? ` · ${p.subCategory}` : ''}
+              </p>
+            </div>
+            {asking === p.slug ? (
+              <div className="flex shrink-0 gap-1.5">
+                <button
+                  type="button"
+                  disabled={removing !== null}
+                  onClick={() => remove(p)}
+                  className="rounded-full bg-red-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                >
+                  {removing === p.slug ? 'Removing…' : 'Yes, remove'}
+                </button>
+                <button
+                  type="button"
+                  disabled={removing !== null}
+                  onClick={() => setAsking(null)}
+                  className="rounded-full border border-line px-3 py-1.5 text-xs dark:border-line-dark"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={removing !== null || !session.githubReady}
+                onClick={() => setAsking(p.slug)}
+                className="shrink-0 rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-red-600 disabled:opacity-50 dark:border-line-dark"
+              >
+                Remove
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
