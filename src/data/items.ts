@@ -110,6 +110,36 @@ export const ITEMS: Item[] = [
     notes: ['size：36 37 38 39 40 41 42 43 44 45 46 47 48'],
     clicks: 0,
   },
+  // Added from the admin page: https://weidian.com/item.html?itemID=7840836112
+  {
+    id: 'ma-015',
+    slug: 'a',
+    title: 'She’ll Jacket',
+    category: 'outerwear',
+    subCategory: 'Jackets',
+    priceCny: 510,
+    weightGrams: 1200,
+    tier: 'STANDARD',
+    images: [
+      '/products/a/white/01.jpg',
+      '/products/a/white/02.jpg',
+      '/products/a/white/03.jpg',
+      '/products/a/white/04.jpg',
+      '/products/a/white/05.jpg',
+    ],
+    variants: [{ name: 'Default', image: '/products/a/white/01.jpg' }],
+    sizes: ['S', 'M', 'L', 'XL'],
+    qcImages: [
+      '/products/a/01.jpg',
+      '/products/a/02.jpg',
+      '/products/a/03.jpg',
+      '/products/a/04.jpg',
+      '/products/a/05.jpg',
+    ],
+    sourceUrl: 'https://weidian.com/item.html?itemID=7840836112',
+    notes: [],
+    clicks: 0,
+  },
 ];
 
 export const getItemBySlug = (slug: string) => ITEMS.find((i) => i.slug === slug);
