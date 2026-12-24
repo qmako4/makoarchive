@@ -350,7 +350,8 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
   const [matches, setMatches] = useState<{ listing: string; list: YupooMatch[]; picked: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [useWhite, setUseWhite] = useState(true);
+  const [whiteMode, setWhiteMode] = useState<'all' | 'cover' | 'none'>('all');
+  const useWhite = whiteMode !== 'none';
   const [keepQc, setKeepQc] = useState(true);
   const [sizesText, setSizesText] = useState('');
   const [notesText, setNotesText] = useState('');
@@ -496,7 +497,9 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
 
   const gallery = photos.filter((p) => p.role !== 'swatch');
   const chosen = gallery.filter((p) => p.include && p.status === 'ready');
-  const photoUrl = (p?: Photo) => (p ? (useWhite && p.whiteUrl ? p.whiteUrl : p.qcUrl) : undefined);
+  /** Whether this photo goes on the site with a white background. */
+  const isWhite = (p: Photo) => whiteMode === 'all' || (whiteMode === 'cover' && p.key === chosen[0]?.key);
+  const photoUrl = (p?: Photo) => (p ? (isWhite(p) && p.whiteUrl ? p.whiteUrl : p.qcUrl) : undefined);
   const stillWorking = photos.some((p) => p.status === 'waiting' || p.status === 'loading');
   const slugTaken = !!draft && slugs.includes(draft.slug);
   const slugBad = !!draft && !SLUG_RE.test(draft.slug);
@@ -531,7 +534,7 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
         const p = toSend[i];
         const name = `${String(i + 1).padStart(2, '0')}.jpg`;
         const qcSha = await upload(p.qc!);
-        const whiteSha = useWhite && p.white ? await upload(p.white) : undefined;
+        const whiteSha = isWhite(p) && p.white ? await upload(p.white) : undefined;
         uploaded.push({ name, qcSha, whiteSha, ...(p.role === 'swatch' ? { variantOnly: true } : {}) });
         nameOf.set(p.key, name);
       }
@@ -862,8 +865,16 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
               </span>
               <div className="flex flex-col items-end gap-1">
                 <label className="flex items-center gap-2 whitespace-nowrap text-sm">
-                  <input type="checkbox" checked={useWhite} onChange={(e) => setUseWhite(e.target.checked)} />
                   White backgrounds
+                  <select
+                    className="rounded-lg border border-line bg-transparent px-2 py-1 text-sm dark:border-line-dark"
+                    value={whiteMode}
+                    onChange={(e) => setWhiteMode(e.target.value as 'all' | 'cover' | 'none')}
+                  >
+                    <option value="all">All photos</option>
+                    <option value="cover">Cover only</option>
+                    <option value="none">None</option>
+                  </select>
                 </label>
                 <label className="flex items-center gap-2 whitespace-nowrap text-sm">
                   <input type="checkbox" checked={keepQc} onChange={(e) => setKeepQc(e.target.checked)} />
@@ -913,8 +924,8 @@ function Creator({ session, onSignedOut }: { session: Session; onSignedOut: () =
                     <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-full bg-black/70 px-1.5 text-[11px] font-semibold text-white">
                       {i === 0 ? 'Cover' : i + 1}
                     </span>
-                    {useWhite && p.status === 'ready' && !p.white && (
-                      <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1 text-[10px] text-white">QC only</span>
+                    {isWhite(p) && p.status === 'ready' && !p.white && (
+                      <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1 text-[10px] text-white">Not white</span>
                     )}
                     {i > 0 && p.status === 'ready' && (
                       <button
