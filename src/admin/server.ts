@@ -10,7 +10,7 @@
  *   GITHUB_BRANCH   default main (the branch Cloudflare publishes from)
  *   YUPOO_STORES    seller Yupoo stores to search for a pasted listing's real photos (default woodtableguy888)
  */
-import { applyCategoryChanges, buildEntry, existingSlugs, insertEntry, listProducts, nextId, type CategoryChange, type PublishItem } from './yupoo';
+import { applyCategoryChanges, buildEntry, existingSlugs, insertEntry, removeEntry, listProducts, nextId, type CategoryChange, type PublishItem } from './yupoo';
 
 export interface AdminEnv {
   ADMIN_PASSWORD?: string;
@@ -165,6 +165,62 @@ async function commitItems(env: AdminEnv, message: string, edit: (src: string) =
 export async function saveCategories(env: AdminEnv, changes: CategoryChange[]) {
   const what = changes.length === 1 ? changes[0].slug : `${changes.length} products`;
   return commitItems(env, `Move ${what} to another category from the admin page`, (src) => applyCategoryChanges(src, changes));
+}
+
+/** Every file under a folder of the repo at a commit (two levels deep is enough for public/products/<slug>/white/). */
+async function filesUnder(env: AdminEnv, dir: string, ref: string, depth = 2): Promise<string[]> {
+  let list: { path: string; type: string }[];
+  try {
+    list = await gh(env, `/contents/${dir}?ref=${encodeURIComponent(ref)}`);
+  } catch (e) {
+    if (e instanceof GitHubError && e.status === 404) return [];
+    throw e;
+  }
+  if (!Array.isArray(list)) return [];
+  const out: string[] = [];
+  for (const f of list) {
+    if (f.type === 'file') out.push(f.path);
+    else if (f.type === 'dir' && depth > 1) out.push(...(await filesUnder(env, f.path, ref, depth - 1)));
+  }
+  return out;
+}
+
+/** Takes a product off the site in one commit: its entry in src/data/items.ts and its photo folder. */
+export async function removeProduct(env: AdminEnv, slug: string) {
+  const branch = branchOf(env);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ref = await gh<{ object: { sha: string } }>(env, `/git/ref/heads/${branch}`);
+    const head = ref.object.sha;
+    const commit = await gh<{ tree: { sha: string } }>(env, `/git/commits/${head}`);
+    const src = await readItems(env, head);
+    const title = listProducts(src).find((p) => p.slug === slug)?.title ?? slug;
+    const updated = removeEntry(src, slug);
+    // Leave the photos alone if another product still points at them.
+    const folder = `public/products/${slug}`;
+    const photos = updated.includes(`/products/${slug}/`) ? [] : await filesUnder(env, folder, head);
+    const tree = await gh<{ sha: string }>(env, '/git/trees', {
+      method: 'POST',
+      body: {
+        base_tree: commit.tree.sha,
+        tree: [
+          { path: ITEMS_PATH, mode: '100644', type: 'blob', content: updated },
+          ...photos.map((path) => ({ path, mode: '100644', type: 'blob', sha: null })),
+        ],
+      },
+    });
+    const made = await gh<{ sha: string; html_url: string }>(env, '/git/commits', {
+      method: 'POST',
+      body: { message: `Remove ${title} from the admin page`, tree: tree.sha, parents: [head] },
+    });
+    try {
+      await gh(env, `/git/refs/heads/${branch}`, { method: 'PATCH', body: { sha: made.sha, force: false } });
+      return { commitUrl: made.html_url, branch, photosRemoved: photos.length };
+    } catch (e) {
+      if (attempt === 0 && e instanceof GitHubError && e.status === 422) continue;
+      throw e;
+    }
+  }
+  throw new GitHubError('The branch kept changing. Try again.', 409);
 }
 
 /** Uploads one file's bytes as a git blob and returns its sha. */
