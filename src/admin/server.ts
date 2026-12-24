@@ -195,8 +195,8 @@ export async function publishItem(env: AdminEnv, item: PublishItem, photos: Publ
   const url = (p: string) => `/products/${item.slug}/${p}`;
   const galleryPhotos = photos.filter((p) => !p.variantOnly);
   const originals = galleryPhotos.map((p) => url(p.name));
-  const gallery = useWhite ? galleryPhotos.filter((p) => p.whiteSha).map((p) => url(`white/${p.name}`)) : [];
-  const images = gallery.length ? gallery : originals;
+  // Each photo shows white when a white copy was sent (all photos, or only the cover), else the original.
+  const images = galleryPhotos.map((p) => (useWhite && p.whiteSha ? url(`white/${p.name}`) : url(p.name)));
   const qcImages = keepQc ? originals : [];
   // Each variant's picture: the gallery version of its photo (white when there is one).
   const byName = new Map(photos.map((p) => [p.name, p]));
